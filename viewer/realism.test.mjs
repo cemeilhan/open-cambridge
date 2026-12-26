@@ -45,7 +45,7 @@ test("every finish keeps its recorded color and names a real texture", () => {
     if (k.glass) continue;
     assert.ok(textures[k.photo], name);
     const { surface } = surfaceGLSL(name);
-    assert.ok(surface.includes("ocRatio"), name);
+    assert.ok(surface.includes("rlRatio"), name);
   }
   assert.equal(finishOf({ userData: { facade: { kind: "brick" } } }), "brick-far");
   assert.equal(finishOf({ userData: { finish: "boards" } }), "boards");

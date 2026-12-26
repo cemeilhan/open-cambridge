@@ -10,28 +10,42 @@ export function supportsRealism(renderer) {
   return renderer.capabilities.isWebGL2 !== false && renderer.extensions.has("EXT_color_buffer_float");
 }
 
+// A clear sun edge from four reads instead of the page's softer, slower one. If three.js ever changes this
+// text, the replacement does nothing and the page's own shadows stay.
+const shadowGLSL = T.ShaderChunk.shadowmap_pars_fragment.replace("#if defined( SHADOWMAP_TYPE_PCF )", `
+  #if defined( RL_SHADOW )
+    vec2 rlTexel = shadowCoord.xy*shadowMapSize - .5, rlPart = fract(rlTexel);
+    vec2 rlOne = 1./shadowMapSize, rlAt = (floor(rlTexel) + .5)*rlOne;
+    #if RL_SHADOW == 1
+      shadow = texture2DCompare(shadowMap, shadowCoord.xy, shadowCoord.z);
+    #else
+      shadow = mix(
+        mix(texture2DCompare(shadowMap, rlAt, shadowCoord.z), texture2DCompare(shadowMap, rlAt + vec2(rlOne.x, 0.), shadowCoord.z), rlPart.x),
+        mix(texture2DCompare(shadowMap, rlAt + vec2(0., rlOne.y), shadowCoord.z), texture2DCompare(shadowMap, rlAt + rlOne, shadowCoord.z), rlPart.x), rlPart.y);
+    #endif
+  #elif defined( SHADOWMAP_TYPE_PCF )`);
 const vertexHead = `varying vec3 vWorldAt;\n`;
 const vertexWorld = `#include <project_vertex>
-  vec4 ocAt = vec4(transformed, 1.);
+  vec4 rlAt = vec4(transformed, 1.);
   #ifdef USE_INSTANCING
-    ocAt = instanceMatrix*ocAt;
+    rlAt = instanceMatrix*rlAt;
   #endif
-  vWorldAt = (modelMatrix*ocAt).xyz;`;
+  vWorldAt = (modelMatrix*rlAt).xyz;`;
 // Haze goes into the light before tone mapping, not over the finished picture as three's fog does.
 const hazeGLSL = `
   {
-    vec3 ocWay = vWorldAt - cameraPosition;
-    float ocFar = length(ocWay);
-    float ocThick = ocFar*ocDensity;
-    float ocHaze = 1. - exp(-ocThick*ocThick*ocThick - .12*ocThick);
-    outgoingLight = mix(outgoingLight, ocHorizon(ocWay/max(ocFar, .001)), ocHaze);
+    vec3 rlWay = vWorldAt - cameraPosition;
+    float rlFar = length(rlWay);
+    float rlThick = rlFar*rlDensity;
+    float rlHaze = 1. - exp(-rlThick*rlThick*rlThick - .12*rlThick);
+    outgoingLight = mix(outgoingLight, rlHorizon(rlWay/max(rlFar, .001)), rlHaze);
   }
   #include <opaque_fragment>`;
 
 export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lite, refresh = () => {} }) {
   if (!supportsRealism(renderer)) return null;
   const sky = createSky(renderer, lite);
-  const shared = { ...sky.uniforms, ocDensity: { value: 0.0019 }, ocAround: { value: sky.around }, ocNoise: { value: noiseTexture() } };
+  const shared = { ...sky.uniforms, rlDensity: { value: 0.0019 }, rlAround: { value: sky.around }, rlNoise: { value: noiseTexture() } };
   const photos = photoTextures(Math.min(2, renderer.capabilities.getMaxAnisotropy()), refresh);
   const pairs = new WeakMap(), swapped = [];
   let stale = true, look, live = false, exposure = 1, failed = false, leaves, wasOn = false;
@@ -57,7 +71,12 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
     } else if (source.isMeshBasicMaterial) {
       // Signs and lamp faces keep their own brightness.
       copy = source.clone();
-    } else if (source.isMeshStandardMaterial) copy = source.clone();
+    } else if (source.isMeshStandardMaterial && source.customProgramCacheKey().startsWith("wet-")) copy = source.clone();
+    else if (source.isMeshStandardMaterial) {
+      // Dry pavement gets its grain and shine from the photo textures, so the page's own grain maps are not read too.
+      copy = new T.MeshLambertMaterial({ map: source.map, aoMap: source.aoMap, side: source.side, vertexColors: source.vertexColors });
+      copy.userData = JSON.parse(JSON.stringify(source.userData));
+    }
     else {
       copy = new T.MeshLambertMaterial();
       copy.copy(source);
@@ -71,8 +90,9 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
       hook?.call(source, shader, r);
       Object.assign(shader.uniforms, shared, own);
       shader.vertexShader = vertexHead + shader.vertexShader.replace("#include <project_vertex>", vertexWorld);
-      shader.fragmentShader = `varying vec3 vWorldAt; uniform float ocDensity;\n${horizonGLSL}\n${glsl.head}\n` +
+      shader.fragmentShader = `#define RL_SHADOW ${leaf ? 1 : 4}\nvarying vec3 vWorldAt; uniform float rlDensity;\n${horizonGLSL}\n${glsl.head}\n` +
         shader.fragmentShader
+          .replace("#include <shadowmap_pars_fragment>", shadowGLSL)
           .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + glsl.surface)
           .replace("#include <opaque_fragment>", glsl.shine + hazeGLSL);
     };
@@ -117,7 +137,7 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
     sun.color.setRGB(...look.sun);
     fill.visible = false;
     sky.probe.visible = true;
-    shared.ocDensity.value = T.MathUtils.clamp(scene.fog.density * 0.51, 0.0012, 0.0026);
+    shared.rlDensity.value = T.MathUtils.clamp(scene.fog.density * 0.51, 0.0012, 0.0026);
     scene.fog = null;
     dome.material = sky.material(live);
     renderer.toneMapping = T.ACESFilmicToneMapping;

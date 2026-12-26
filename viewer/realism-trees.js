@@ -79,20 +79,20 @@ export const leafGLSL = {
   normal: `
     vCrown = crownOffset;
     vec3 objectNormal = length(crownOffset) > .001 ? normalize(crownOffset + vec3(0.,.42,0.)) : vec3(0.,1.,0.);`,
-  head: "varying vec3 vCrown; uniform sampler2D ocNoise;\n",
+  head: "varying vec3 vCrown; uniform sampler2D rlNoise;\n",
   // Averaging shrinks small leaves far away. Give that cover back so distant trees do not thin out.
   cover: `
-    vec2 ocTexel = fwidth(vMapUv)*vec2(1536.,1024.);
-    diffuseColor.a *= 1. + .28*max(0., log2(max(ocTexel.x, ocTexel.y)));
+    vec2 rlTexel = fwidth(vMapUv)*vec2(1536.,1024.);
+    diffuseColor.a *= 1. + .28*max(0., log2(max(rlTexel.x, rlTexel.y)));
     #include <alphatest_fragment>`,
   surface: `
     {
-      vec3 ocTuft = texture2D(ocNoise, vWorldAt.xz*.021 + vWorldAt.y*.013).gbr - .5;
-      normal = normalize(vNormal + (viewMatrix*vec4(ocTuft*1.5, 0.)).xyz);
-      float ocDeep = length(vCrown) > .001 ? smoothstep(.15, 1., length(vCrown)) : .8;
-      float ocUnder = length(vCrown) > .001 ? clamp(.86 + .3*vCrown.y, .6, 1.) : 1.;
+      vec3 rlTuft = texture2D(rlNoise, vWorldAt.xz*.021 + vWorldAt.y*.013).gbr - .5;
+      normal = normalize(vNormal + (viewMatrix*vec4(rlTuft*1.5, 0.)).xyz);
+      float rlDeep = length(vCrown) > .001 ? smoothstep(.15, 1., length(vCrown)) : .8;
+      float rlUnder = length(vCrown) > .001 ? clamp(.86 + .3*vCrown.y, .6, 1.) : 1.;
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3,.6,.1))), diffuseColor.rgb, .8)*vec3(.86,.98,1.05);
-      diffuseColor.rgb *= mix(.66, 1., ocDeep)*ocUnder*(1. + .5*ocTuft.y);
+      diffuseColor.rgb *= mix(.66, 1., rlDeep)*rlUnder*(1. + .5*rlTuft.y);
     }`,
 };
 // The original branches carry no surface directions, only painted shade.

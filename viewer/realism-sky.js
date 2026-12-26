@@ -37,45 +37,45 @@ export function skyFor(name, { cloudBias = 0, nightFactor = 0, live = false } = 
 
 // The horizon alone also colors the haze, so far buildings fade into the sky behind them.
 export const horizonGLSL = `
-uniform vec3 ocHigh, ocLow, ocHalo, ocSunDir;
-vec3 ocHorizon(vec3 dir){
-  vec2 flatSun = ocSunDir.xz / max(length(ocSunDir.xz), .001);
+uniform vec3 rlHigh, rlLow, rlHalo, rlSunDir;
+vec3 rlHorizon(vec3 dir){
+  vec2 flatSun = rlSunDir.xz / max(length(rlSunDir.xz), .001);
   float g = max(dot(dir.xz / max(length(dir.xz), .001), flatSun), 0.);
-  return ocLow + ocHalo * (.16*g*g + .42*pow(g, 9.));
+  return rlLow + rlHalo * (.16*g*g + .42*pow(g, 9.));
 }`;
 const skyGLSL = `
 ${horizonGLSL}
-uniform float ocCloud, ocStars;
-uniform vec2 ocShift;
-uniform vec3 ocSunLight;
-float ocHash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
-float ocValue(vec2 p){
+uniform float rlCloud, rlStars;
+uniform vec2 rlShift;
+uniform vec3 rlSunLight;
+float rlHash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
+float rlValue(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
-  return mix(mix(ocHash(i), ocHash(i + vec2(1.,0.)), f.x), mix(ocHash(i + vec2(0.,1.)), ocHash(i + 1.), f.x), f.y);
+  return mix(mix(rlHash(i), rlHash(i + vec2(1.,0.)), f.x), mix(rlHash(i + vec2(0.,1.)), rlHash(i + 1.), f.x), f.y);
 }
-float ocPuff(vec2 p){
+float rlPuff(vec2 p){
   float n = 0., a = .5;
-  for (int i = 0; i < 6; i++) { n += a*ocValue(p); p = mat2(1.62,1.18,-1.18,1.62)*p + 7.3; a *= .5; }
+  for (int i = 0; i < 6; i++) { n += a*rlValue(p); p = mat2(1.62,1.18,-1.18,1.62)*p + 7.3; a *= .5; }
   return n;
 }
-vec3 ocSky(vec3 dir){
-  float h = max(dir.y, 0.), g = max(dot(dir, ocSunDir), 0.);
-  vec3 edge = ocHorizon(dir);
-  vec3 sky = mix(edge, ocHigh, 1. - exp(-3.4*h));
-  sky += ocHalo * (.16*pow(g, 6.) + .5*pow(g, 48.) + 1.6*pow(g, 420.)) * smoothstep(-.02, .06, dir.y);
-  if (ocCloud > .01 && h > .01) {
+vec3 rlSky(vec3 dir){
+  float h = max(dir.y, 0.), g = max(dot(dir, rlSunDir), 0.);
+  vec3 edge = rlHorizon(dir);
+  vec3 sky = mix(edge, rlHigh, 1. - exp(-3.4*h));
+  sky += rlHalo * (.16*pow(g, 6.) + .5*pow(g, 48.) + 1.6*pow(g, 420.)) * smoothstep(-.02, .06, dir.y);
+  if (rlCloud > .01 && h > .01) {
     // Heaped clouds on a flat deck. A second look toward the sun gives them a lit and a shaded side.
-    vec2 p = dir.xz/(h + .16)*1.15 - ocShift;
-    vec2 toSun = ocSunDir.xz / max(length(ocSunDir.xz), .001);
-    float warp = ocValue(p*.55 + 31.);
-    float n = ocPuff(p + warp*.7);
-    float cut = mix(.74, .3, ocCloud);
+    vec2 p = dir.xz/(h + .16)*1.15 - rlShift;
+    vec2 toSun = rlSunDir.xz / max(length(rlSunDir.xz), .001);
+    float warp = rlValue(p*.55 + 31.);
+    float n = rlPuff(p + warp*.7);
+    float cut = mix(.74, .3, rlCloud);
     float body = smoothstep(cut, cut + .2, n);
-    float ahead = ocPuff(p + warp*.7 + toSun*.16);
+    float ahead = rlPuff(p + warp*.7 + toSun*.16);
     float lit = clamp(.62 + (n - ahead)*3.4, 0., 1.);
     float thick = smoothstep(cut + .06, cut + .42, n);
-    vec3 shadeSide = mix(ocHigh, ocLow, .55)*.8;
-    vec3 sunSide = ocLow*.75 + ocSunLight*.085*(.75 + .8*pow(g, 5.)) + ocHalo*.22*g*g;
+    vec3 shadeSide = mix(rlHigh, rlLow, .55)*.8;
+    vec3 sunSide = rlLow*.75 + rlSunLight*.085*(.75 + .8*pow(g, 5.)) + rlHalo*.22*g*g;
     vec3 cloud = mix(sunSide, shadeSide, clamp(thick*.62 + (1. - lit)*.55, 0., 1.));
     sky = mix(sky, cloud, body*smoothstep(.015, .2, h)*.94);
   }
@@ -120,9 +120,9 @@ export function harmonics(size, faces) {
 
 export function createSky(renderer, lite) {
   const uniforms = {
-    ocHigh: { value: new T.Vector3() }, ocLow: { value: new T.Vector3() }, ocHalo: { value: new T.Vector3() },
-    ocSunDir: { value: new T.Vector3(0, 1, 0) }, ocSunLight: { value: new T.Vector3() },
-    ocCloud: { value: 0 }, ocShift: { value: new T.Vector2() }, ocStars: { value: 0 },
+    rlHigh: { value: new T.Vector3() }, rlLow: { value: new T.Vector3() }, rlHalo: { value: new T.Vector3() },
+    rlSunDir: { value: new T.Vector3(0, 1, 0) }, rlSunLight: { value: new T.Vector3() },
+    rlCloud: { value: 0 }, rlShift: { value: new T.Vector2() }, rlStars: { value: 0 },
   };
   const options = { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, depthBuffer: false };
   const picture = new T.WebGLCubeRenderTarget(lite ? 512 : 1024, options);
@@ -135,13 +135,13 @@ export function createSky(renderer, lite) {
       varying vec2 vAt; uniform float street; ${skyGLSL} ${faceGLSL}
       void main(){
         vec3 dir = normalize(faceRay(vAt));
-        vec3 c = ocSky(dir);
+        vec3 c = rlSky(dir);
         if (street > .5) {
           // What a window or a wall sees low down is the other side of the street, not open sky.
-          vec3 ambient = mix(ocLow, ocHigh, .5);
-          float skyline = .15 + .07*ocValue(vec2(atan(dir.z, dir.x)*7., 3.));
-          vec3 town = (ambient*.55 + ocSunLight*.045)*vec3(.36,.32,.28);
-          vec3 road = (ambient*.8 + ocSunLight*.14*max(ocSunDir.y, 0.))*vec3(.19,.185,.18);
+          vec3 ambient = mix(rlLow, rlHigh, .5);
+          float skyline = .15 + .07*rlValue(vec2(atan(dir.z, dir.x)*7., 3.));
+          vec3 town = (ambient*.55 + rlSunLight*.045)*vec3(.36,.32,.28);
+          vec3 road = (ambient*.8 + rlSunLight*.14*max(rlSunDir.y, 0.))*vec3(.19,.185,.18);
           c = mix(c, town, 1. - smoothstep(skyline - .03, skyline + .03, dir.y));
           c = mix(c, road, 1. - smoothstep(-.16, -.02, dir.y));
         }
@@ -160,14 +160,14 @@ export function createSky(renderer, lite) {
       varying vec3 ray; uniform samplerCube picture; uniform vec3 towardMoon; ${skyGLSL}
       void main(){
         vec3 dir = normalize(ray);
-        vec3 c = ${moving ? "ocSky(dir)" : "textureCube(picture, dir).rgb"};
-        float g = dot(dir, ocSunDir);
-        c += ocSunLight*2.2*smoothstep(.99988, .99996, g)*(1. - .7*ocCloud);
+        vec3 c = ${moving ? "rlSky(dir)" : "textureCube(picture, dir).rgb"};
+        float g = dot(dir, rlSunDir);
+        c += rlSunLight*2.2*smoothstep(.99988, .99996, g)*(1. - .7*rlCloud);
         ${moving ? `
-        if (ocStars > 0.) {
-          float h = max(dir.y, 0.), clear = ocStars*(1. - smoothstep(.45, .8, ocCloud));
+        if (rlStars > 0.) {
+          float h = max(dir.y, 0.), clear = rlStars*(1. - smoothstep(.45, .8, rlCloud));
           vec2 grid = dir.xz*(96./(1. + h));
-          float seed = ocHash(floor(grid));
+          float seed = rlHash(floor(grid));
           vec2 at = fract(grid) - .2 - .6*fract(seed*vec2(73.,289.));
           c += vec3(.7,.8,1.)*clear*smoothstep(.95,1.,seed)*(1. - smoothstep(.03,.1,length(at)))*smoothstep(.08,.4,h)*.6;
           float d = length(dir - towardMoon);
@@ -176,7 +176,7 @@ export function createSky(renderer, lite) {
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb += (ocHash(gl_FragCoord.xy) - .5)/255.;
+        gl_FragColor.rgb += (rlHash(gl_FragCoord.xy) - .5)/255.;
       }`,
   });
   const still = dome(false), moving = dome(true);
@@ -224,15 +224,15 @@ export function createSky(renderer, lite) {
   return {
     uniforms, probe, around: around.texture,
     material: (live) => (live ? moving : still),
-    drift: (shift) => uniforms.ocShift.value.copy(shift),
+    drift: (shift) => uniforms.rlShift.value.copy(shift),
     set(look, towardSun, { stars = 0, moon } = {}) {
-      uniforms.ocHigh.value.fromArray(look.high);
-      uniforms.ocLow.value.fromArray(look.low);
-      uniforms.ocHalo.value.fromArray(look.halo);
-      uniforms.ocSunDir.value.copy(towardSun).normalize();
-      uniforms.ocSunLight.value.fromArray(look.sun).multiplyScalar(look.strength);
-      uniforms.ocCloud.value = look.cloud;
-      uniforms.ocStars.value = stars;
+      uniforms.rlHigh.value.fromArray(look.high);
+      uniforms.rlLow.value.fromArray(look.low);
+      uniforms.rlHalo.value.fromArray(look.halo);
+      uniforms.rlSunDir.value.copy(towardSun).normalize();
+      uniforms.rlSunLight.value.fromArray(look.sun).multiplyScalar(look.strength);
+      uniforms.rlCloud.value = look.cloud;
+      uniforms.rlStars.value = stars;
       if (moon) moving.uniforms.towardMoon.value.fromArray(moon).normalize();
       paint();
     },

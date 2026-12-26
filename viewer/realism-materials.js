@@ -174,93 +174,93 @@ export function surfaceGLSL(name, { wet = false, hasMap = true } = {}) {
   if (!k) return { head: "", surface: "", shine: "" };
   const swap = k.swap && !k.far && hasMap;
   const head = `
-    uniform samplerCube ocAround;
-    uniform sampler2D ocNoise;
-    ${swap ? "uniform vec3 ocFlat;" : ""}
-    ${k.photo ? "uniform sampler2D ocPhoto, ocRelief; uniform float ocPhotoOn;" : ""}
-    ${k.far ? "uniform sampler2D ocWindows; uniform vec3 ocWall;" : ""}
-    float ocRough, ocPane;
-    vec3 ocNormal;`;
+    uniform samplerCube rlAround;
+    uniform sampler2D rlNoise;
+    ${swap ? "uniform vec3 rlFlat;" : ""}
+    ${k.photo ? "uniform sampler2D rlPhoto, rlRelief; uniform float rlPhotoOn;" : ""}
+    ${k.far ? "uniform sampler2D rlWindows; uniform vec3 rlWall;" : ""}
+    float rlRough, rlPane;
+    vec3 rlNormal;`;
   const photo = k.photo && textures[k.photo];
   const pane = `
       // No two panes in a real wall sit at quite the same angle, so each reflects its own bit of sky.
-      vec4 ocPaneNoise = texture2D(ocNoise, (floor(ocPlace*vec2(.22,.17)) + .5)/256., -9.);
-      vec2 ocTilt = ocPaneNoise.wz - .5;
-      vec2 ocWave = texture2D(ocNoise, ocPlace*.02).rg - .5;`;
+      vec4 rlPaneNoise = texture2D(rlNoise, (floor(rlPlace*vec2(.22,.17)) + .5)/256., -9.);
+      vec2 rlTilt = rlPaneNoise.wz - .5;
+      vec2 rlWave = texture2D(rlNoise, rlPlace*.02).rg - .5;`;
   let surface = `
-    ocNormal = normalize((vec4(normal, 0.)*viewMatrix).xyz);
-    ocRough = ${f(k.rough)};
-    ocPane = ${k.glass ? "1." : "0."};
+    rlNormal = normalize((vec4(normal, 0.)*viewMatrix).xyz);
+    rlRough = ${f(k.rough)};
+    rlPane = ${k.glass ? "1." : "0."};
     {
-      bool ocLevel = abs(ocNormal.y) > .7;
-      vec3 ocT = ocLevel ? vec3(1.,0.,0.) : normalize(vec3(ocNormal.z, 0., -ocNormal.x));
-      vec3 ocB = ocLevel ? vec3(0.,0.,-1.) : vec3(0.,1.,0.);
-      vec2 ocPlace = vec2(dot(vWorldAt, ocT), dot(vWorldAt, ocB));
-      vec2 ocLean = vec2(0.);`;
+      bool rlLevel = abs(rlNormal.y) > .7;
+      vec3 rlT = rlLevel ? vec3(1.,0.,0.) : normalize(vec3(rlNormal.z, 0., -rlNormal.x));
+      vec3 rlB = rlLevel ? vec3(0.,0.,-1.) : vec3(0.,1.,0.);
+      vec2 rlPlace = vec2(dot(vWorldAt, rlT), dot(vWorldAt, rlB));
+      vec2 rlLean = vec2(0.);`;
   if (photo) {
     const strength = f(k.strength ?? 1);
     surface += `
-      vec3 ocBase = diffuseColor.rgb;
+      vec3 rlBase = diffuseColor.rgb;
       ${k.far ? `
-      float ocWindow = smoothstep(.3, .7, texture2D(ocWindows, vMapUv).r);
-      vec3 ocPicture = diffuseColor.rgb;
-      ${k.swap ? "ocBase = mix(ocBase, ocWall*diffuse*vColor.rgb, ocPhotoOn);" : ""}`
-      : swap ? `ocBase = mix(ocBase, ocFlat*diffuse*vColor.rgb, ${f(k.swap)}*ocPhotoOn);` : ""}
-      ${k.neutral ? `ocBase = mix(ocBase, vec3(dot(ocBase, vec3(.3,.55,.15)))*${name === "grass" ? "vec3(1.02,1.03,.72)" : "vec3(1.02,1.,.97)"}, ${f(k.neutral)});` : ""}
-      ${k.tone ? `ocBase *= ${name === "pave" ? `mix(${f(k.tone)}, 1., smoothstep(.3, .6, ocBase.g))` : f(k.tone)};` : ""}
-      vec2 ocAt = ${k.onModel ? "vMapUv" : `ocPlace/${f(photo.feet)}`};
-      vec3 ocRatio = texture2D(ocPhoto, ocAt).rgb/vec3(${photo.mean.map(f)});
-      vec3 ocBump = texture2D(ocRelief, ocAt).rgb;
-      float ocLight = dot(ocRatio, vec3(.3,.5,.2));
+      float rlWindow = smoothstep(.3, .7, texture2D(rlWindows, vMapUv).r);
+      vec3 rlPicture = diffuseColor.rgb;
+      ${k.swap ? "rlBase = mix(rlBase, rlWall*diffuse*vColor.rgb, rlPhotoOn);" : ""}`
+      : swap ? `rlBase = mix(rlBase, rlFlat*diffuse*vColor.rgb, ${f(k.swap)}*rlPhotoOn);` : ""}
+      ${k.neutral ? `rlBase = mix(rlBase, vec3(dot(rlBase, vec3(.3,.55,.15)))*${name === "grass" ? "vec3(1.02,1.03,.72)" : "vec3(1.02,1.,.97)"}, ${f(k.neutral)});` : ""}
+      ${k.tone ? `rlBase *= ${name === "pave" ? `mix(${f(k.tone)}, 1., smoothstep(.3, .6, rlBase.g))` : f(k.tone)};` : ""}
+      vec2 rlAt = ${k.onModel ? "vMapUv" : `rlPlace/${f(photo.feet)}`};
+      vec3 rlRatio = texture2D(rlPhoto, rlAt).rgb/vec3(${photo.mean.map(f)});
+      vec3 rlBump = texture2D(rlRelief, rlAt).rgb;
+      float rlLight = dot(rlRatio, vec3(.3,.5,.2));
       // White or gray painted brick keeps its relief and shade but not the photo's red.
-      float ocHue = max(ocBase.r, max(ocBase.g, ocBase.b));
-      ocHue = clamp((ocHue - min(ocBase.r, min(ocBase.g, ocBase.b)))/max(ocHue, .001)*2., 0., 1.);
-      ocRatio = mix(vec3(ocLight), ocRatio, ${f(k.tint)}*ocHue);
-      ocBase *= mix(vec3(1.), clamp(ocRatio, .25, 2.4), ${strength}*ocPhotoOn);
+      float rlHue = max(rlBase.r, max(rlBase.g, rlBase.b));
+      rlHue = clamp((rlHue - min(rlBase.r, min(rlBase.g, rlBase.b)))/max(rlHue, .001)*2., 0., 1.);
+      rlRatio = mix(vec3(rlLight), rlRatio, ${f(k.tint)}*rlHue);
+      rlBase *= mix(vec3(1.), clamp(rlRatio, .25, 2.4), ${strength}*rlPhotoOn);
       // Weather: broad patches, and streaks that run down walls.
       // Walls get darker toward the ground, where less sky reaches them.
-      if (!ocLevel) ocBase *= mix(.62, 1., smoothstep(-.3, 4.5, vWorldAt.y));
-      float ocPatch = texture2D(ocNoise, ocPlace*.0083).r;
-      float ocStreak = texture2D(ocNoise, ocLevel ? ocPlace.yx*.031 : ocPlace*vec2(.012,.0011)).g;
-      ocBase *= 1. + ${f(k.stain)}*(ocPatch*2.2 + ocStreak*1.6 - 1.9);
-      ocLean = (ocBump.xy*2. - 1.)*${f(k.bump)}*ocPhotoOn;
-      ocRough = clamp(${f(k.rough)}*mix(1., .8 + .3*ocBump.b, ocPhotoOn), .05, 1.);
-      ${k.lap && hasMap ? `if (!ocLevel) ocLean.y += .1 - .5*smoothstep(.86, .97, fract(vMapUv.y*${f(k.lap)}));` : ""}
-      diffuseColor.rgb = ocBase;`;
+      if (!rlLevel) rlBase *= mix(.62, 1., smoothstep(-.3, 4.5, vWorldAt.y));
+      float rlPatch = texture2D(rlNoise, rlPlace*.0083).r;
+      float rlStreak = texture2D(rlNoise, rlLevel ? rlPlace.yx*.031 : rlPlace*vec2(.012,.0011)).g;
+      rlBase *= 1. + ${f(k.stain)}*(rlPatch*2.2 + rlStreak*1.6 - 1.9);
+      rlLean = (rlBump.xy*2. - 1.)*${f(k.bump)}*rlPhotoOn;
+      rlRough = clamp(${f(k.rough)}*mix(1., .8 + .3*rlBump.b, rlPhotoOn), .05, 1.);
+      ${k.lap && hasMap ? `if (!rlLevel) rlLean.y += .1 - .5*smoothstep(.86, .97, fract(vMapUv.y*${f(k.lap)}));` : ""}
+      diffuseColor.rgb = rlBase;`;
     if (k.far) surface += `
-      float ocDark = 1. - smoothstep(.09, .3, dot(ocPicture, vec3(.3,.5,.2)));
-      ocPane = ${name === "glass-far" ? "ocDark" : "ocWindow*ocDark"};
-      diffuseColor.rgb = mix(ocBase, ocPicture*mix(1., .5, ocDark), ocWindow);
-      ocLean *= 1. - ocWindow;
-      ocRough = mix(ocRough, .05, ocPane);
+      float rlDark = 1. - smoothstep(.09, .3, dot(rlPicture, vec3(.3,.5,.2)));
+      rlPane = ${name === "glass-far" ? "rlDark" : "rlWindow*rlDark"};
+      diffuseColor.rgb = mix(rlBase, rlPicture*mix(1., .5, rlDark), rlWindow);
+      rlLean *= 1. - rlWindow;
+      rlRough = mix(rlRough, .05, rlPane);
       ${pane}
-      ocLean += ocPane*(ocTilt*.035 + ocWave*.012);`;
+      rlLean += rlPane*(rlTilt*.035 + rlWave*.012);`;
   } else if (k.glass) surface += pane + `
-      ocLean += ocTilt*.035 + ocWave*.012;
+      rlLean += rlTilt*.035 + rlWave*.012;
       diffuseColor.rgb *= .5;`;
   surface += `
-      ocNormal = normalize(ocNormal + ocT*ocLean.x + ocB*ocLean.y);
-      normal = normalize((viewMatrix*vec4(ocNormal, 0.)).xyz);
+      rlNormal = normalize(rlNormal + rlT*rlLean.x + rlB*rlLean.y);
+      normal = normalize((viewMatrix*vec4(rlNormal, 0.)).xyz);
     }`;
   const shine = wet ? "" : `
     {
-      vec3 ocEye = normalize(cameraPosition - vWorldAt);
-      float ocFacing = clamp(dot(ocEye, ocNormal), 0., 1.);
-      vec3 ocRay = reflect(-ocEye, ocNormal);
-      float ocF = .04 + ocPane*.05 + (max(1. - ocRough, .04) - .04)*pow(1. - ocFacing, 5.);
-      vec3 ocMirror = textureLod(ocAround, ocRay, ocRough*6.).rgb;
-      outgoingLight = outgoingLight*(1. - ocF) + ocMirror*ocF*mix(.75, 1.5, ocPane);
+      vec3 rlEye = normalize(cameraPosition - vWorldAt);
+      float rlFacing = clamp(dot(rlEye, rlNormal), 0., 1.);
+      vec3 rlRay = reflect(-rlEye, rlNormal);
+      float rlF = .04 + rlPane*.05 + (max(1. - rlRough, .04) - .04)*pow(1. - rlFacing, 5.);
+      vec3 rlMirror = textureLod(rlAround, rlRay, rlRough*6.).rgb;
+      outgoingLight = outgoingLight*(1. - rlF) + rlMirror*rlF*mix(.75, 1.5, rlPane);
     }`;
   return { head, surface, shine };
 }
 export function surfaceUniforms(name, material, photos) {
   const k = finishes[name], u = {};
   if (!k) return u;
-  if (k.swap && !k.far && material.map) u.ocFlat = { value: flatColor(material.map) };
-  if (k.photo) Object.assign(u, { ocPhoto: photos[k.photo].color, ocRelief: photos[k.photo].relief, ocPhotoOn: photos[k.photo].on });
+  if (k.swap && !k.far && material.map) u.rlFlat = { value: flatColor(material.map) };
+  if (k.photo) Object.assign(u, { rlPhoto: photos[k.photo].color, rlRelief: photos[k.photo].relief, rlPhotoOn: photos[k.photo].on });
   if (k.far) {
     const m = maskFor(material.userData.facade);
-    Object.assign(u, { ocWindows: { value: m.map }, ocWall: { value: m.mean } });
+    Object.assign(u, { rlWindows: { value: m.map }, rlWall: { value: m.mean } });
   }
   return u;
 }
