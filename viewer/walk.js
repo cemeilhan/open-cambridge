@@ -775,7 +775,7 @@ function updateHUD(s) {
     $("search").placeholder = localView ? "Find a place" : streetName || "Find a parcel";
     $("search").title = s.name;
   }
-  if (pendingTurn) $("direction").textContent = turnLabel(pendingTurn) + " · " + Math.ceil(pendingTurn.distance) + " ft";
+  if (pendingTurn) signpost($("direction"), turnLabel(pendingTurn) + " · " + Math.ceil(pendingTurn.distance) + " ft");
   $("photos").href = streetViewURL(
     s.x,
     s.y,
@@ -1522,6 +1522,16 @@ function soundBell() {
   bellTimer = setTimeout(() => bell.classList.remove("ringing"), 480);
 }
 let pendingTurn = null;
+// Turn names start with an arrow character that few fonts draw well, so draw it instead.
+const arrows = { "↰": ["left", "M6 20v-8a4 4 0 014-4h9m-5-5l5 5-5 5"], "↱": ["right", "M6 20v-8a4 4 0 014-4h9m-5-5l5 5-5 5"],
+  "↑": ["ahead", "M12 20V4m-6 6l6-6 6 6"], "↶": ["around", "M7 20V9a5 5 0 0110 0v8m-4-4l4 4 4-4"] };
+function signpost(el, label) {
+  if (el.dataset.label === label) return;
+  el.dataset.label = label;
+  const arrow = arrows[label[0]];
+  el.textContent = arrow ? label.slice(2) : label;
+  if (arrow) el.insertAdjacentHTML("afterbegin", `<svg class="arrow ${arrow[0]}" viewBox="0 0 24 24" aria-hidden="true"><path d="${arrow[1]}"/></svg>`);
+}
 function closeTurnMenu() {
   $("turns").hidden = true;
   $("nextTurn").setAttribute("aria-expanded", "false");
@@ -1539,7 +1549,7 @@ function setWalk(run) {
   state.auto = run;
   document.body.classList.toggle("strolling", run && state.light === "rain" && !state.plain);
   $("walk").classList.toggle("on", run);
-  $("walk").textContent = run ? "Ⅱ  Pause" : "▶  Walk";
+  $("walk").querySelector(".label").textContent = run ? "Pause" : "Walk";
   dirty = true;
 }
 function turnToPath() {
@@ -2440,7 +2450,8 @@ function controls(locate) {
     if (!e.target.closest("#views")) $("views").open=false;
     if (!e.target.closest("#placeSettings"))$("placeSettings").open=false;
     if (!e.target.closest("#searchbox")) list.replaceChildren();
-    if (!e.target.closest("#junction")) closeTurnMenu();
+    if (!e.target.closest("#moves")) $("moves").open = false;
+    if (!e.target.closest("#junction, #nextTurn")) closeTurnMenu();
   });
   let pointer,
     capturing = false;
@@ -2560,11 +2571,12 @@ function controls(locate) {
     },
     { passive: false },
   );
+  const menus = [$("views"), $("placeSettings"), $("moves")];
   const key = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (skyMenu.isOpen) return skyMenu.close(true);
-      for (const menu of [$("views"), $("placeSettings")]) {
+      for (const menu of menus) {
         if (menu.open) {
           menu.open=false;
           menu.querySelector("summary").focus();
@@ -2573,8 +2585,7 @@ function controls(locate) {
       }
     }
     if (
-      ($("views").open && $("views").contains(e.target)) ||
-      ($("placeSettings").open && $("placeSettings").contains(e.target)) ||
+      menus.some((menu) => menu.open && menu.contains(e.target)) ||
       skyMenu.isOpen ||
       ($("lightPicker").contains(e.target) && e.defaultPrevented) ||
       (e.target.type === "range" && e.key.startsWith("Arrow")) ||
@@ -2623,27 +2634,28 @@ function controls(locate) {
     pointer = null;
   });
   $("close").onclick = closeDetails;
-  for (const menu of [$("views"), $("placeSettings")]) {
+  for (const menu of menus) {
     menu.addEventListener("toggle", () => {
       if (!menu.open) return;
-      setWalk(false);
-      clearBike();
+      // Looking or turning around never had to stop a walk.
+      if (menu.id !== "moves") {
+        setWalk(false);
+        clearBike();
+      }
       closeTurnMenu();
       list.replaceChildren();
       skyMenu.close();
-      (menu.id === "views" ? $("placeSettings") : $("views")).open=false;
+      for (const other of menus) if (other !== menu) other.open = false;
     });
     menu.addEventListener("focusout", e => {
       if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open=false;
     });
   }
+  // A phone gives the street name the room and keeps Rooftops with the other ways to move.
   const compact = matchMedia("(max-width: 790px)");
-  function fitDisplay(){
-    if (compact.matches) $("citySettings").prepend($("style"));
-    else $("toolbar").insertBefore($("style"), $("placeSettings"));
-  }
-  compact.addEventListener("change", fitDisplay);
-  fitDisplay();
+  const fitLevel = () => (compact.matches ? $("moveOptions") : $("toolbar")).prepend($("level"));
+  compact.addEventListener("change", fitLevel);
+  fitLevel();
   $("walk").onclick = () => {
     if (state.roof) changeView(false);
     if (state.bike) setBike(false, false);
@@ -2707,8 +2719,20 @@ function controls(locate) {
     turnToPath();
   };
   $("center").onclick = () => turnToPath();
-  $("street").onclick = () => {if(network.mode)setNetwork("");if(utilities.mode)setUnderground("");changeView(false)};
-  $("roof").onclick = () => {if(utilities.mode)setUnderground("");changeView(true)};
+  // Each button gives way to the other, so hand the focus on.
+  $("street").onclick = () => {
+    if(network.mode)setNetwork("");
+    if(utilities.mode)setUnderground("");
+    changeView(false);
+    $("moves").open = false;
+    if (!compact.matches) $("roof").focus();
+  };
+  $("roof").onclick = () => {
+    if(utilities.mode)setUnderground("");
+    changeView(true);
+    $("moves").open = false;
+    if (!compact.matches) $("street").focus();
+  };
   async function style(value) {
     if (value === state.plain) return;
     state.plain = value;
@@ -2732,10 +2756,10 @@ function controls(locate) {
   function showPace() {
     const pace = state.pace;
     const speed = pace === "stroll" ? "Stroll" : pace + "×";
-    const action = pace === 4 ? "Reset" : "Faster";
     $("slowWalk").checked = pace === "stroll";
-    $("faster").textContent = action + " · " + speed;
+    $("faster").textContent = speed;
     $("faster").title = (pace === 4 ? "Reset speed" : "Walk faster") + " · " + faster(pace) + "×";
+    $("faster").setAttribute("aria-label", "Speed " + speed + ". " + $("faster").title);
   }
   function setPace(pace) {
     state.pace = pace;
@@ -2851,7 +2875,7 @@ function controls(locate) {
       clearBike();
       closeTurnMenu();
       list.replaceChildren();
-      $("views").open = $("placeSettings").open = false;
+      for (const menu of menus) menu.open = false;
     },
     onChange(value) {
       immediate();
@@ -2902,7 +2926,7 @@ function controls(locate) {
       el.replaceChildren(head);
       function button(label, click, holder = el) {
         const b = document.createElement("button");
-        b.textContent = label;
+        signpost(b, label);
         b.onclick = click;
         holder.append(b);
       }
