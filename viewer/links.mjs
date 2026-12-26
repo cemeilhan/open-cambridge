@@ -30,6 +30,7 @@ export function walkSettings(params) {
     pace: readPace(params.get("pace")),
     grade: (params.get("grade") ?? "film") === "film",
     textures: trialTextures(params),
+    realistic: params.get("realistic") !== "0",
     textured: params.get("surfaces") !== "basic",
     light: lightName(params.get("light")),
     bike: params.get("bike") === "1",

@@ -1,0 +1,149 @@
+// The Realistic look. The page keeps its own materials, lights and sky. This module holds a second
+// set and puts it on only while a frame is drawn, so Geometry view, the wet street, X-ray and the
+// original look all keep working from the same scene. Building shapes and records are not touched.
+import * as T from "three";
+import { createSky, horizonGLSL, skyFor } from "./realism-sky.js";
+
+export function supportsRealism(renderer) {
+  return renderer.capabilities.isWebGL2 !== false && renderer.extensions.has("EXT_color_buffer_float");
+}
+
+// Which finish a material gets. finishes.js, pilot.js and houses.js name their own materials.
+export function finishOf(material) {
+  if (material.userData.facade) return material.userData.facade.kind + "-far";
+  return material.userData.finish ?? "plain";
+}
+
+const vertexHead = `varying vec3 vWorldAt;\n`;
+const vertexWorld = `#include <project_vertex>
+  vec4 ocAt = vec4(transformed, 1.);
+  #ifdef USE_INSTANCING
+    ocAt = instanceMatrix*ocAt;
+  #endif
+  vWorldAt = (modelMatrix*ocAt).xyz;`;
+// Haze goes into the light before tone mapping, not over the finished picture as three's fog does.
+const hazeGLSL = `
+  {
+    vec3 ocWay = vWorldAt - cameraPosition;
+    float ocFar = length(ocWay);
+    float ocHaze = 1. - exp(-ocDensity*ocDensity*ocFar*ocFar);
+    outgoingLight = mix(outgoingLight, ocHorizon(ocWay/max(ocFar, .001)), ocHaze);
+  }
+  #include <opaque_fragment>`;
+
+export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lite, refresh = () => {} }) {
+  if (!supportsRealism(renderer)) return null;
+  const sky = createSky(renderer, lite);
+  const shared = { ...sky.uniforms, ocDensity: { value: 0.003 }, ocAround: { value: sky.around } };
+  const pairs = new WeakMap(), swapped = [];
+  let stale = true, look, live = false, exposure = 1, failed = false;
+  sky.probe.visible = false;
+  scene.add(sky.probe);
+
+  function dress(source) {
+    const kept = source.userData.reflective || source.customProgramCacheKey?.() === "oc-window-sky-v1";
+    let copy;
+    if (source.isMeshBasicMaterial) {
+      // Signs and lamp faces keep their own brightness.
+      copy = source.clone();
+    } else if (source.isMeshStandardMaterial) copy = source.clone();
+    else {
+      copy = new T.MeshLambertMaterial();
+      copy.copy(source);
+    }
+    copy.fog = false;
+    const hook = kept ? null : source.onBeforeCompile, key = kept ? "" : source.customProgramCacheKey();
+    copy.onBeforeCompile = (shader, r) => {
+      hook?.call(source, shader, r);
+      Object.assign(shader.uniforms, shared);
+      shader.vertexShader = vertexHead + shader.vertexShader.replace("#include <project_vertex>", vertexWorld);
+      shader.fragmentShader = `varying vec3 vWorldAt; uniform float ocDensity;\n${horizonGLSL}\n` +
+        shader.fragmentShader.replace("#include <opaque_fragment>", hazeGLSL);
+    };
+    copy.customProgramCacheKey = () => "realistic|" + key;
+    source.addEventListener("dispose", function drop() {
+      source.removeEventListener("dispose", drop);
+      pairs.delete(source);
+      copy.dispose();
+    });
+    return copy;
+  }
+  function pair(material) {
+    if (!material.isMeshLambertMaterial && !material.isMeshStandardMaterial && !material.isMeshBasicMaterial) return material;
+    let copy = pairs.get(material);
+    if (!copy) pairs.set(material, (copy = dress(material)));
+    copy.color.copy(material.color);
+    copy.opacity = material.opacity;
+    return copy;
+  }
+  const saved = {};
+  function put() {
+    Object.assign(saved, {
+      sun: sun.intensity, sunColor: sun.color.getHex(), fill: fill.visible, dome: dome.material, fog: scene.fog,
+      tone: renderer.toneMapping, exposure: renderer.toneMappingExposure,
+    });
+    sun.intensity = look.strength;
+    sun.color.setRGB(...look.sun);
+    fill.visible = false;
+    sky.probe.visible = true;
+    shared.ocDensity.value = Math.min(scene.fog.density * 0.6, 0.0022);
+    scene.fog = null;
+    dome.material = sky.material(live);
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = exposure;
+    scene.traverse((o) => {
+      if (!o.material || o === dome || o.isSprite) return;
+      const next = Array.isArray(o.material) ? o.material.map(pair) : pair(o.material);
+      if (next === o.material) return;
+      swapped.push(o, o.material);
+      o.material = next;
+    });
+  }
+  function takeOff() {
+    for (let i = 0; i < swapped.length; i += 2) swapped[i].material = swapped[i + 1];
+    swapped.length = 0;
+    sun.intensity = saved.sun;
+    sun.color.setHex(saved.sunColor);
+    fill.visible = saved.fill;
+    sky.probe.visible = false;
+    scene.fog = saved.fog;
+    dome.material = saved.dome;
+    renderer.toneMapping = saved.tone;
+    renderer.toneMappingExposure = saved.exposure;
+  }
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    stale = true;
+    renderer.shadowMap.needsUpdate = true;
+    refresh();
+  });
+  return {
+    get failed() { return failed; },
+    // Called when the light setting or the live weather changes.
+    light(name, weather) {
+      live = !!weather;
+      look = skyFor(weather?.name ?? name, { live, cloudBias: page.cloudBias.value, nightFactor: page.nightFactor.value });
+      exposure = look.exposure;
+      this.moon = weather?.moon;
+      stale = true;
+    },
+    // Runs one frame's drawing with the Realistic look on. Anything that fails returns the page to its own look.
+    draw(on, paint) {
+      if (!on || failed || !look) return paint();
+      try {
+        if (stale) {
+          sky.set(look, page.towardSun.value, { stars: page.nightFactor.value, moon: this.moon });
+          stale = false;
+        }
+        if (live) sky.drift(page.cloudShift.value);
+        put();
+        paint();
+      } catch (err) {
+        failed = true;
+        console.warn("The Realistic look is off:", err);
+      } finally {
+        if (saved.dome) takeOff();
+      }
+      if (failed) paint();
+    },
+  };
+}

@@ -9,6 +9,7 @@ import { setWallFinish } from "./oc-materials.js";
 import { streetMaterials } from "./surfaces.js";
 import { afterRain, precipitation } from "./rain.js";
 import { createLighting, lightName } from "./lighting.js";
+import { createRealism } from "./realism.js";
 import { watchLiveWeather } from "./live-weather.js";
 import { createSkyMenu } from "./sky-menu.mjs";
 import { streetscape } from "./intersection.js";
@@ -68,6 +69,7 @@ const city = new T.Scene(),
   ray = new T.Raycaster();
 let renderer,
   lighting,
+  realism,
   liveLook,
   stopWeather,
   drops,
@@ -342,6 +344,8 @@ function setup() {
   sun.shadow.normalBias = 0.08;
   sun.shadow.bias = -0.00046;
   mats = materials();
+  realism = createRealism({ renderer, scene: city, sun, fill, dome: skybox, sky: lighting.windowSky,
+    lite: innerWidth < 700, refresh: () => (dirty = true) });
   for (const v of Object.values(mats)) v.mat.userData.shared = true;
   function size() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -728,6 +732,12 @@ function refreshHUD(s) {
   lastUI = now;
   pendingHUD = null;
 }
+// The Realistic look wraps the drawing itself. Geometry view never uses it.
+const realistic = () => !!realism && !realism.failed && state.realistic && !state.plain;
+function drawScene(render = () => renderer.render(city, cam)) {
+  if (realism) realism.draw(realistic(), render);
+  else render();
+}
 function draw() {
   if(localView){
     localView.render(state);
@@ -769,15 +779,18 @@ function draw() {
     shadowCenter = [cx, cy];
   }
   const glow = wet || liveLook?.nightFactor > 0;
+  const render = () => {
+    if (glow) evening.beforeDraw(cam);
+    renderer.render(city, cam);
+  };
   if (evening && (!glow || evening.wet !== wet)) {
     evening.dispose();
     evening = null;
   }
   if (glow) {
     evening ??= afterRain(city, renderer, ground, solids, groundMats, skybox, wet);
-    evening.beforeDraw(cam);
   }
-  renderer.render(city, cam);
+  drawScene(render);
   refreshHUD(s);
   dirty = false;
 }
@@ -1048,7 +1061,7 @@ function frame() {
   if (dirty) draw();
   else {
     if (pendingHUD) refreshHUD(pendingHUD);
-    if (weatherFrame) renderer.render(city, cam);
+    if (weatherFrame) drawScene();
   }
   requestAnimationFrame(frame);
 }
@@ -1125,6 +1138,7 @@ function syncPrecipitation(kind) {
 }
 function applyLighting() {
   renderer.shadowMap.enabled = lighting.set(state.light, state.plain, innerWidth < 700, liveLook);
+  realism?.light(state.light, state.light === "live" ? liveLook : null);
   if (trees) {
     lighting.tintTrees(trees);
     lighting.aim(...shadowCenter);
@@ -1153,11 +1167,13 @@ function syncLighting() {
   if (!localView) applyLighting();
 }
 function showFinishes() {
-  for (const name of ["textures", "grade"]) {
+  for (const name of ["textures", "grade", "realistic"]) {
     $(name).checked = state[name];
     $(name).disabled = state.plain;
   }
-  canvas.classList.toggle("film", state.grade && !state.plain);
+  $("realistic").disabled ||= !realism;
+  // The Realistic look has its own film curve, so the filter must not go on top.
+  canvas.classList.toggle("film", state.grade && !state.plain && !realistic());
   setWallFinish(mats, state.textures && !state.plain);
   dirty = true;
 }
@@ -1892,12 +1908,12 @@ function controls(locate) {
     if (chosen && (landmarkFor(chosen) || isFoundry(chosen))) describe(chosen);
     trees.visible = !state.roof;
   }
-  for (const name of ["textures", "grade"]) {
+  for (const name of ["textures", "grade", "realistic"]) {
     $(name).onchange = (e) => {
       state[name] = e.target.checked;
       const url = new URL(location.href);
       if (state[name]) url.searchParams.delete(name);
-      else url.searchParams.set(name, name === "textures" ? "0" : "off");
+      else url.searchParams.set(name, name === "grade" ? "off" : "0");
       history.replaceState(null, "", url);
       showFinishes();
     };
@@ -2144,7 +2160,7 @@ async function start() {
   await locate();
   controls(locate);
   updateBikeUI();
-  if(!localView)renderer.compile(city, cam);
+  if(!localView)drawScene(() => renderer.compile(city, cam));
   clock.start();
   frame();
   $("cover").hidden = true;
