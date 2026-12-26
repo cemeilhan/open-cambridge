@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harmonics, skies, skyFor } from "./realism-sky.js";
+import { finishOf, finishes, noisePixels, surfaceGLSL, textures, windowMask } from "./realism-materials.js";
 import { lightName } from "./lighting.js";
 
 test("every light setting has a Realistic sky", () => {
@@ -28,4 +29,36 @@ test("an even sky gives even light, and light from above lands on upward faces",
   const lit = harmonics(size, above);
   assert.ok(lit[1][0] > 0.5);
   assert.ok(Math.abs(lit[2][0]) < 1e-6 && Math.abs(lit[3][0]) < 1e-6);
+});
+
+test("windows are found by comparing the painted wall with and without them", () => {
+  const w = 4, h = 2, blank = new Uint8ClampedArray(w * h * 4).fill(200), full = blank.slice();
+  full.set([20, 30, 40, 255], 4); // one window pixel in the top row
+  const { mask, mean } = windowMask(full, blank, w, h);
+  const hits = [...Array(w * h).keys()].filter((i) => mask[i * 4] > 127);
+  assert.deepEqual(hits, [5]); // the same column, rows upside down
+  assert.ok(Math.abs(mean[0] - 0.5776) < 0.001);
+});
+
+test("every finish keeps its recorded color and names a real texture", () => {
+  for (const [name, k] of Object.entries(finishes)) {
+    if (k.glass) continue;
+    assert.ok(textures[k.photo], name);
+    const { surface } = surfaceGLSL(name);
+    assert.ok(surface.includes("ocRatio"), name);
+  }
+  assert.equal(finishOf({ userData: { facade: { kind: "brick" } } }), "brick-far");
+  assert.equal(finishOf({ userData: { finish: "boards" } }), "boards");
+  assert.equal(finishOf({ userData: {} }), null);
+});
+
+test("the noise picture averages near the middle and meets itself at the edges", () => {
+  const n = 64, p = noisePixels(n);
+  for (let c = 0; c < 3; c++) {
+    let sum = 0, seam = 0;
+    for (let i = 0; i < n * n; i++) sum += p[i * 4 + c];
+    for (let y = 0; y < n; y++) seam = Math.max(seam, Math.abs(p[y * n * 4 + c] - p[(y * n + n - 1) * 4 + c]));
+    assert.ok(Math.abs(sum / (n * n) - 128) < 20, "channel " + c);
+    if (c === 0) assert.ok(seam < 70);
+  }
 });

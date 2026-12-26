@@ -2,7 +2,7 @@
 // set and puts it on only while a frame is drawn, so Geometry view, the wet street, X-ray and the
 // original look all keep working from the same scene. Building shapes and records are not touched.
 import * as T from "three";
-import { finishOf, photoTextures, surfaceGLSL, surfaceUniforms } from "./realism-materials.js";
+import { finishOf, noiseTexture, photoTextures, surfaceGLSL, surfaceUniforms } from "./realism-materials.js";
 import { createSky, horizonGLSL, skyFor } from "./realism-sky.js";
 
 export function supportsRealism(renderer) {
@@ -29,8 +29,8 @@ const hazeGLSL = `
 export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lite, refresh = () => {} }) {
   if (!supportsRealism(renderer)) return null;
   const sky = createSky(renderer, lite);
-  const shared = { ...sky.uniforms, ocDensity: { value: 0.003 }, ocAround: { value: sky.around } };
-  const photos = photoTextures(Math.min(lite ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), refresh);
+  const shared = { ...sky.uniforms, ocDensity: { value: 0.003 }, ocAround: { value: sky.around }, ocNoise: { value: noiseTexture() } };
+  const photos = photoTextures(Math.min(2, renderer.capabilities.getMaxAnisotropy()), refresh);
   const pairs = new WeakMap(), swapped = [];
   let stale = true, look, live = false, exposure = 1, failed = false;
   sky.probe.visible = false;
@@ -50,7 +50,7 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
     copy.fog = false;
     const hook = kept ? null : source.onBeforeCompile, key = kept ? "" : source.customProgramCacheKey();
     const finish = source.isMeshBasicMaterial ? null : finishOf(source);
-    const glsl = surfaceGLSL(finish, { wet: key.startsWith("wet-"), lite, hasMap: !!source.map });
+    const glsl = surfaceGLSL(finish, { wet: key.startsWith("wet-"), hasMap: !!source.map });
     const own = surfaceUniforms(finish, source, photos.set);
     copy.onBeforeCompile = (shader, r) => {
       hook?.call(source, shader, r);

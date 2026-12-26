@@ -110,20 +110,71 @@ export function photoTextures(anisotropy, ready) {
 }
 
 const f = (v) => Number(v).toFixed(4);
-export const noiseGLSL = `
-float ocGrid(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
-float ocSoft(vec2 p){
-  vec2 i = floor(p), k = fract(p); k = k*k*(3. - 2.*k);
-  return mix(mix(ocGrid(i), ocGrid(i + vec2(1.,0.)), k.x), mix(ocGrid(i + vec2(0.,1.)), ocGrid(i + 1.), k.x), k.y);
-}`;
+// Soft noise that repeats without a seam: broad patches, finer patches, fine grain and a random step per cell.
+export function noisePixels(size = 256) {
+  const grid = (n, seed) => {
+    const v = new Float32Array(n * n);
+    for (let i = 0; i < v.length; i++) {
+      const h = Math.imul((i + 1) ^ (seed * 7919), 2654435761) >>> 0;
+      v[i] = ((Math.imul(h ^ (h >>> 15), 2246822519) >>> 0) % 65536) / 65535;
+    }
+    return (x, y) => {
+      const gx = (x / size) * n, gy = (y / size) * n, a = Math.floor(gx), b = Math.floor(gy);
+      const s = (t) => t * t * (3 - 2 * t), u = s(gx - a), w = s(gy - b);
+      const at = (p, q) => v[(q % n) * n + (p % n)];
+      const top = at(a, b) + (at(a + 1, b) - at(a, b)) * u, low = at(a, b + 1) + (at(a + 1, b + 1) - at(a, b + 1)) * u;
+      return top + (low - top) * w;
+    };
+  };
+  const layers = [[4, 8, 16, 32], [8, 16, 32, 64], [32, 64, 64, 128]].map((set, k) => set.map((n, i) => grid(n, k * 5 + i + 1)));
+  const weights = [0.42, 0.28, 0.18, 0.12], step = grid(size, 99), out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      layers.forEach((set, k) => (out[i + k] = 255 * set.reduce((a, g, n) => a + g(x, y) * weights[n], 0)));
+      out[i + 3] = 255 * step(x, y);
+    }
+  return out;
+}
+export function noiseTexture() {
+  const t = new T.DataTexture(noisePixels(), 256, 256);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.magFilter = T.LinearFilter;
+  t.minFilter = T.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+// The flat color of a painted pattern, worked out once.
+const flats = new WeakMap();
+function flatColor(map) {
+  if (flats.has(map)) return flats.get(map);
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }), sum = [0, 0, 0];
+  c.width = c.height = 32;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(map.image, 0, 0, 32, 32);
+  const p = g.getImageData(0, 0, 32, 32).data, color = new T.Color();
+  for (let i = 0; i < p.length; i += 4) {
+    color.setRGB(p[i] / 255, p[i + 1] / 255, p[i + 2] / 255, T.SRGBColorSpace);
+    sum[0] += color.r / 1024;
+    sum[1] += color.g / 1024;
+    sum[2] += color.b / 1024;
+  }
+  const flat = new T.Vector3(...sum);
+  flats.set(map, flat);
+  return flat;
+}
 
 // Shader text for one finish: \`surface\` changes color and normal before lighting, \`shine\` adds the sky's
 // reflection after it. wet: the after-rain pavement has its own mirror.
-export function surfaceGLSL(name, { wet = false, lite = false, hasMap = true } = {}) {
+export function surfaceGLSL(name, { wet = false, hasMap = true } = {}) {
   const k = finishes[name];
   if (!k) return { head: "", surface: "", shine: "" };
-  const head = `${noiseGLSL}
+  const swap = k.swap && !k.far && hasMap;
+  const head = `
     uniform samplerCube ocAround;
+    uniform sampler2D ocNoise;
+    ${swap ? "uniform vec3 ocFlat;" : ""}
     ${k.photo ? "uniform sampler2D ocPhoto, ocRelief; uniform float ocPhotoOn;" : ""}
     ${k.far ? "uniform sampler2D ocWindows; uniform vec3 ocWall;" : ""}
     float ocRough, ocPane;
@@ -131,9 +182,9 @@ export function surfaceGLSL(name, { wet = false, lite = false, hasMap = true } =
   const photo = k.photo && textures[k.photo];
   const pane = `
       // No two panes in a real wall sit at quite the same angle, so each reflects its own bit of sky.
-      vec2 ocCell = floor(ocPlace*vec2(.22,.17));
-      vec2 ocTilt = vec2(ocGrid(ocCell), ocGrid(ocCell + 19.)) - .5;
-      vec2 ocWave = vec2(ocSoft(ocPlace*.9), ocSoft(ocPlace*.9 + 40.)) - .5;`;
+      vec4 ocPaneNoise = texture2D(ocNoise, (floor(ocPlace*vec2(.22,.17)) + .5)/256., -9.);
+      vec2 ocTilt = ocPaneNoise.wz - .5;
+      vec2 ocWave = texture2D(ocNoise, ocPlace*.02).rg - .5;`;
   let surface = `
     ocNormal = normalize((vec4(normal, 0.)*viewMatrix).xyz);
     ocRough = ${f(k.rough)};
@@ -152,18 +203,12 @@ export function surfaceGLSL(name, { wet = false, lite = false, hasMap = true } =
       float ocWindow = smoothstep(.3, .7, texture2D(ocWindows, vMapUv).r);
       vec3 ocPicture = diffuseColor.rgb;
       ${k.swap ? "ocBase = mix(ocBase, ocWall*diffuse*vColor.rgb, ocPhotoOn);" : ""}`
-      : k.swap && hasMap ? `ocBase = mix(ocBase, ocBase*texture2D(map, vMapUv, 9.).rgb/max(texture2D(map, vMapUv).rgb, vec3(.02)), ${f(k.swap)}*ocPhotoOn);` : ""}
+      : swap ? `ocBase = mix(ocBase, ocFlat*diffuse*vColor.rgb, ${f(k.swap)}*ocPhotoOn);` : ""}
       ${k.neutral ? `ocBase = mix(ocBase, vec3(dot(ocBase, vec3(.3,.55,.15)))*${name === "grass" ? "vec3(1.02,1.03,.72)" : "vec3(1.02,1.,.97)"}, ${f(k.neutral)});` : ""}
       ${k.tone ? `ocBase *= ${name === "pave" ? `mix(${f(k.tone)}, 1., smoothstep(.3, .6, ocBase.g))` : f(k.tone)};` : ""}
       vec2 ocAt = ocPlace/${f(photo.feet)};
       vec3 ocRatio = texture2D(ocPhoto, ocAt).rgb/vec3(${photo.mean.map(f)});
       vec3 ocBump = texture2D(ocRelief, ocAt).rgb;
-      ${k.photo !== "brick" && !lite ? `
-      // A second, larger, turned copy hides the repeat.
-      vec2 ocTurned = mat2(.8,.6,-.6,.8)*ocAt*.37 + .31;
-      float ocBlend = smoothstep(.35, .65, ocSoft(ocPlace*.21));
-      ocRatio = mix(ocRatio, texture2D(ocPhoto, ocTurned).rgb/vec3(${photo.mean.map(f)}), ocBlend*.6);
-      ocBump.xy = mix(ocBump.xy, texture2D(ocRelief, ocTurned).xy, ocBlend*.5);` : ""}
       float ocLight = dot(ocRatio, vec3(.3,.5,.2));
       // White or gray painted brick keeps its relief and shade but not the photo's red.
       float ocHue = max(ocBase.r, max(ocBase.g, ocBase.b));
@@ -171,9 +216,9 @@ export function surfaceGLSL(name, { wet = false, lite = false, hasMap = true } =
       ocRatio = mix(vec3(ocLight), ocRatio, ${f(k.tint)}*ocHue);
       ocBase *= mix(vec3(1.), clamp(ocRatio, .25, 2.4), ${strength}*ocPhotoOn);
       // Weather: broad patches, and streaks that run down walls.
-      float ocPatch = ocSoft(ocPlace*.043)*.5 + ocSoft(ocPlace*.19 + 9.)*.3 + ocSoft(ocPlace*.71 + 23.)*.2;
-      float ocStreak = ocLevel ? ocPatch : ocSoft(ocPlace*vec2(.8,.045) + 5.);
-      ocBase *= 1. + ${f(k.stain)}*(ocPatch*1.3 + ocStreak*.7 - 1.);
+      float ocPatch = texture2D(ocNoise, ocPlace*.0083).r;
+      float ocStreak = texture2D(ocNoise, ocLevel ? ocPlace.yx*.031 : ocPlace*vec2(.012,.0011)).g;
+      ocBase *= 1. + ${f(k.stain)}*(ocPatch*2.2 + ocStreak*1.6 - 1.9);
       ocLean = (ocBump.xy*2. - 1.)*${f(k.bump)}*ocPhotoOn;
       ocRough = clamp(${f(k.rough)}*mix(1., .8 + .3*ocBump.b, ocPhotoOn), .05, 1.);
       ${k.lap && hasMap ? `if (!ocLevel) ocLean.y += .1 - .5*smoothstep(.86, .97, fract(vMapUv.y*${f(k.lap)}));` : ""}
@@ -207,6 +252,7 @@ export function surfaceGLSL(name, { wet = false, lite = false, hasMap = true } =
 export function surfaceUniforms(name, material, photos) {
   const k = finishes[name], u = {};
   if (!k) return u;
+  if (k.swap && !k.far && material.map) u.ocFlat = { value: flatColor(material.map) };
   if (k.photo) Object.assign(u, { ocPhoto: photos[k.photo].color, ocRelief: photos[k.photo].relief, ocPhotoOn: photos[k.photo].on });
   if (k.far) {
     const m = maskFor(material.userData.facade);
