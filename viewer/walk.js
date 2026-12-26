@@ -25,6 +25,7 @@ import { reflectSky } from "./window-sky.js";
 import { recordsFor } from "./walk-records.js";
 import { setWallFinish } from "./oc-materials.js";
 import { streetMaterials } from "./surfaces.js";
+import { photographBrick, sideStreet } from "./street-photos.js";
 import { afterRain, precipitation } from "./rain.js";
 import { createLighting, lightName } from "./lighting.js";
 import { watchLiveWeather } from "./live-weather.js";
@@ -663,6 +664,8 @@ async function buildBlock(seq, x, y, force) {
     if (street?.brookTrees) lighting.tintTrees(street.brookTrees);
   }
   art.on.value = detail ? 1 : 0;
+  // Mass Ave, Harvard Square and the river have finishes of their own.
+  sideStreet(detail && !along && !bank && !harvard, () => (dirty = true), sharpness);
   if (detail) nearestFirst(g, h);
   evening?.dispose();
   evening = null;
@@ -1862,6 +1865,7 @@ function showFinishes() {
   }
   canvas.classList.toggle("film", state.grade && !state.plain);
   setWallFinish(mats, state.textures && !state.plain);
+  photographBrick(state.textures && !state.plain, mats.brick.mat.map);
   dirty = true;
 }
 function showMode() {

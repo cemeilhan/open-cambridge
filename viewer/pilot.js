@@ -5,6 +5,7 @@
 // The four street frames are pre-rotated into this common frame in sites[].at.
 import * as T from 'three';
 import { shadeArchitecture } from './architecture.js';
+import { photographed } from './street-photos.js';
 import { paneRooms } from './rooms.js';
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const pi=Math.PI,half=pi/2,cos=Math.cos,sin=Math.sin;
@@ -125,6 +126,7 @@ export function mountPilot(scene,batches,finishGlass,anisotropy=4){
    const mat=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
    mat.userData.sharedMap=true;
    if(key!=='glass')shadeArchitecture(mat);
+   if(key==='brick')photographed(mat,'brick',true);
    if(map)map.anisotropy=anisotropy;
    mats[key]=mat;
  }

@@ -5,6 +5,7 @@ import { grassFinish } from "./memorial-lawn.mjs";
 import { sidewalk } from "../journey/central/sidewalk.mjs";
 import { grainMaps } from "./grain.js";
 import { shadeArchitecture } from "./architecture.js";
+import { photographed } from "./street-photos.js";
 import route from "../walk/memorial-route.json" with { type: "json" };
 import { asphalt, driveSections } from "./avenue-asphalt.mjs";
 import { streetStone, sidewalkStone } from "./paving-stone.mjs";
@@ -32,7 +33,9 @@ export function streetMaterials(source, pixels, anisotropy = 4) {
     for (const map of [mat.normalMap, mat.roughnessMap]) if (map) map.anisotropy = 2;
     mat.aoMap = field;
     mat.userData.shared = true;
-    mats[key] = { ...original, mat: shadeArchitecture(mat, "ground") };
+    shadeArchitecture(mat, "ground");
+    if (key !== "grass") photographed(mat, key === "walk" ? "concrete" : "asphalt");
+    mats[key] = { ...original, mat };
   }
   // Curbs, lane paint and water sit in the street, clear of the shade that gathers on walls.
   const curb = source.solid.mat.clone();
@@ -43,7 +46,9 @@ export function streetMaterials(source, pixels, anisotropy = 4) {
   for (const key of ["solid", "boards", "shingle", "brick"]) {
     const mat = source[key].mat.clone();
     mat.userData.shared = true;
-    mats[key] = { ...source[key], mat: shadeArchitecture(mat) };
+    shadeArchitecture(mat);
+    if (key === "brick") photographed(mat, "brick");
+    mats[key] = { ...source[key], mat };
   }
 
   // Keep distinct material identities for wet reflections. The waterfront
