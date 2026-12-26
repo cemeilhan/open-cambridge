@@ -541,7 +541,7 @@
       body:has(#squareBar:not([hidden])) #notice {bottom:206px}
 
       @media(max-width:1000px){
-        #localBar {top:74px}
+        #localBar {top:78px;left:16px;transform:none}
         #quickRace {display:none}
       }
       @media(min-width:791px) and (max-width:1000px){
@@ -555,11 +555,17 @@
         header :is(#atlas,#views > summary,#placeSettings > summary,#level button,#light) {width:42px;padding:0}
         header .label {display:none}
         :is(#destinations,#placeOptions,#lightMenu,#results) {position:fixed;inset:72px 10px auto auto;max-height:calc(100dvh - 160px)}
-        #results {left:10px;max-height:55dvh}
+        :is(#results,#destinations) {left:10px;width:auto}
+        #results {max-height:55dvh}
+        body:has(header :is(details[open],[aria-expanded=true])) :is(#placeBar,#squareBar,#localBar) {display:none}
         :is(#lightMenu,#destinations,#moveOptions,#turns,#results) :is(button,a) {min-height:44px}
         #placeOptions label,#fineDetail summary,#style button {min-height:44px}
-        #localBar {top:70px;width:max-content;max-width:calc(100% - 20px)}
-        #placeBar {left:10px;top:70px}
+        /* Rows under the header share its edges and an 8px gap. */
+        #localBar {top:72px;left:10px;width:min(calc(100% - 20px),480px)}
+        #localName {margin-right:auto}
+        #placeBar {left:10px;top:72px}
+        #placeBar:has(#riverControls:not([hidden])) {width:min(calc(100% - 20px),480px)}
+        #placeBar #riverControls {flex:1;max-width:none;flex-wrap:nowrap;justify-content:space-between}
         #placeBar button {min-height:38px}
         #search::placeholder {font-size:15px}
         #localBar {gap:0}
@@ -568,13 +574,16 @@
         #moveOptions #level .on {display:none}
         #moveOptions .label {display:inline}
         #liveWeather {font-size:11.5px}
-        body:has(#liveWeather:not([hidden])) #placeBar {top:122px}
+        body:has(#liveWeather:not([hidden])) #placeBar {top:123px}
         body:has(#detail:not([hidden])) #liveWeather {display:none}
         #detail {left:10px;top:72px;width:min(315px,calc(100% - 20px));max-height:calc(100dvh - 160px);z-index:5}
-        #squareBar {bottom:auto;top:122px}
+        /* Harvard Square's own row replaces its shortcut, which is also in the places list. */
+        #squareBar {bottom:auto;top:72px;left:10px;transform:none;width:min(calc(100% - 20px),480px);max-width:none;padding:3px}
+        #squareBar button {flex:1;height:38px;padding:0 8px}
+        body:has(#squareBar:not([hidden])) #placeBar {display:none}
         body:has(#turnPlan:not([hidden])) #squareBar {bottom:auto}
         body:has(#squareBar:not([hidden])) #notice {bottom:84px}
-        body:has(#liveWeather:not([hidden])) #squareBar {top:174px}
+        body:has(#liveWeather:not([hidden])) #squareBar {top:123px}
         #estimateNote {top:72px;left:10px;right:10px;padding:6px 9px;font-size:12px}
         #detail:has(.envelopeModes) {top:auto;bottom:calc(76px + env(safe-area-inset-bottom));max-height:34dvh;padding:9px 14px;width:calc(100% - 20px)}
         #detail:has(.envelopeModes) h2 {font-size:24px;margin:3px 0 6px}
@@ -582,18 +591,25 @@
         #nav {bottom:max(12px,env(safe-area-inset-bottom))}
         #junction {bottom:80px}
         #notice {bottom:84px}
-        #junction:has(#turnPlan:not([hidden])) {width:calc(100vw - 20px)}
-        body:has(#turnPlan:not([hidden])) #map {bottom:142px}
+        body:has(#turnPlan:not([hidden])) #map {bottom:140px}
         body:has(#detail:not([hidden])) #map {display:none}
         #map {left:10px;bottom:80px;width:92px;height:92px}
       }
       @media(max-width:380px){
+        #turnPlan button {padding:10px 8px;font-size:13px}
+        #turnPlan #direction {padding:0 4px 0 8px;font-size:13px}
         #nav > button:not(#walk) .label {display:none}
         #localBar button,#localName {padding:0 6px;font-size:12px}
         #nav #walk {min-width:92px}
         #nav :is(#faster,#bikeSpeed) {min-width:52px;padding:0 5px}
       }
       @media(max-width:500px){
+        /* The bottom row lines up with the header. */
+        #nav {width:calc(100% - 20px);justify-content:space-between}
+        #nav #walk {flex:0 1 128px}
+        #junction,#junction:has(#turnPlan:not([hidden])) {width:calc(100% - 20px);bottom:74px}
+        body:has(#turns:not([hidden])) #map {display:none}
+        #map {bottom:76px}
         /* Ride above the controls, with the bell in reach of a thumb. */
         #bikeRig {width:135vw;bottom:32px}
         #bikeBell {transform:translateX(-70px)}
