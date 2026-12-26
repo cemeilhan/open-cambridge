@@ -17,7 +17,8 @@ const shadowGLSL = T.ShaderChunk.shadowmap_pars_fragment.replace("#if defined( S
     vec2 rlGrid = shadowMapSize*.62, rlTexel = shadowCoord.xy*rlGrid - .5, rlPart = fract(rlTexel);
     vec2 rlOne = 1./rlGrid, rlAt = (floor(rlTexel) + .5)*rlOne;
     #if RL_SHADOW == 1
-      shadow = texture2DCompare(shadowMap, shadowCoord.xy, shadowCoord.z);
+      // Leaf cards lie close behind one another, so they need more room before one shades the next.
+      shadow = texture2DCompare(shadowMap, shadowCoord.xy, shadowCoord.z - rlOne.x*RL_LEAF_ROOM);
     #else
       shadow = mix(
         mix(texture2DCompare(shadowMap, rlAt, shadowCoord.z), texture2DCompare(shadowMap, rlAt + vec2(rlOne.x, 0.), shadowCoord.z), rlPart.x),
@@ -64,6 +65,8 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
 
   function dress(source) {
     const kept = source.userData.reflective || source.customProgramCacheKey?.() === "oc-window-sky-v1";
+    // Wet streets are only drawn under a dim sky, where a finer shadow edge would not show.
+    const soaked = !!source.isMeshStandardMaterial && source.customProgramCacheKey().startsWith("wet-");
     const leaf = !!source.userData.crownSun, bark = source.userData.finish === "bark";
     let copy;
     if (leaf || bark) {
@@ -71,7 +74,7 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
     } else if (source.isMeshBasicMaterial) {
       // Signs and lamp faces keep their own brightness.
       copy = source.clone();
-    } else if (source.isMeshStandardMaterial && source.customProgramCacheKey().startsWith("wet-")) copy = source.clone();
+    } else if (soaked) copy = source.clone();
     else if (source.isMeshStandardMaterial) {
       // Dry pavement gets its grain and shine from the photo textures, so the page's own grain maps are not read too.
       copy = new T.MeshLambertMaterial({ map: source.map, aoMap: source.aoMap, side: source.side, vertexColors: source.vertexColors });
@@ -90,7 +93,7 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
       hook?.call(source, shader, r);
       Object.assign(shader.uniforms, shared, own);
       shader.vertexShader = vertexHead + shader.vertexShader.replace("#include <project_vertex>", vertexWorld);
-      shader.fragmentShader = `#define RL_SHADOW ${leaf ? 1 : 4}\nvarying vec3 vWorldAt; uniform float rlDensity;\n${horizonGLSL}\n${glsl.head}\n` +
+      shader.fragmentShader = `#define RL_SHADOW ${leaf || soaked ? 1 : 4}\n#define RL_LEAF_ROOM ${leaf ? "2.5" : "0."}\nvarying vec3 vWorldAt; uniform float rlDensity;\n${horizonGLSL}\n${glsl.head}\n` +
         shader.fragmentShader
           .replace("#include <shadowmap_pars_fragment>", shadowGLSL)
           .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + glsl.surface)
