@@ -754,14 +754,14 @@ function updateMap(s) {
   ctx.stroke();
   ctx.fill();
   ctx.restore();
-  ctx.fillStyle = "#263752";
+  ctx.fillStyle = "#102750";
   ctx.font = "700 23px system-ui";
   ctx.textAlign = "center";
   ctx.fillText("N", 172, 36);
   for(const site of places){
     const x=center+k*(site.origin[0]-s.x),y=center-k*(site.origin[1]-s.y);
     if(Math.hypot(x-center,y-center)<28||Math.hypot(x-center,y-center)>152)continue;
-    ctx.fillStyle="#176e7b";ctx.strokeStyle="white";ctx.lineWidth=4;
+    ctx.fillStyle="#003da5";ctx.strokeStyle="white";ctx.lineWidth=4;
     ctx.beginPath();ctx.arc(x,y,12,0,2*Math.PI);ctx.fill();ctx.stroke();
   }
   shownMap = s;
