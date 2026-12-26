@@ -542,6 +542,7 @@ export function greenery(T, scene, curb = 0, { castShadows = false } = {}) {
       g.setIndex(b.ix);
       const m = new T.MeshBasicMaterial({ map, vertexColors: true, ...params });
       m.userData.sharedMap = true;
+      if (b === wood) m.userData.finish = "bark";
       if (b === leaves) {
         g.setAttribute("crownOffset", new T.Float32BufferAttribute(crownVectors, 3));
         const light = new T.Vector3(205,150,90).normalize();

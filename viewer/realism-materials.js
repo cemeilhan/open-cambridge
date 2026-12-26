@@ -9,6 +9,7 @@ export const textures = {
   brick: { mean: [0.361, 0.2019, 0.1312], feet: 3.44 },
   asphalt: { mean: [0.1952, 0.1951, 0.1951], feet: 5.2 },
   concrete: { mean: [0.4803, 0.4803, 0.4803], feet: 7.4 },
+  bark: { mean: [0.1991, 0.1387, 0.0856], feet: 3 },
   grass: { mean: [0.1247, 0.159, 0.0333], feet: 4.6 },
 };
 
@@ -20,15 +21,16 @@ export const finishes = {
   "brick-far": { photo: "brick", far: true, swap: 1, tint: 0.8, bump: 1.15, rough: 0.86, stain: 0.2 },
   "stone-far": { photo: "concrete", far: true, tint: 0, bump: 0.7, rough: 0.8, stain: 0.2, strength: 0.7 },
   "stucco-far": { photo: "concrete", far: true, tint: 0, bump: 0.7, rough: 0.84, stain: 0.26, strength: 0.8 },
-  "wood-far": { photo: "concrete", far: true, tint: 0, bump: 0.35, rough: 0.6, stain: 0.17, strength: 0.4 },
+  "wood-far": { photo: "concrete", far: true, tint: 0, bump: 0.35, rough: 0.6, stain: 0.1, strength: 0.4 },
   "metal-far": { photo: "concrete", far: true, tint: 0, bump: 0.1, rough: 0.42, stain: 0.12, strength: 0.25 },
   "glass-far": { photo: "concrete", far: true, tint: 0, bump: 0, rough: 0.4, stain: 0.05, strength: 0.1 },
-  boards: { photo: "concrete", tint: 0, bump: 0.35, rough: 0.6, stain: 0.17, strength: 0.4, lap: 16 },
+  boards: { photo: "concrete", tint: 0, bump: 0.35, rough: 0.6, stain: 0.1, strength: 0.4, lap: 16 },
   shingle: { photo: "asphalt", tint: 0, bump: 0.9, rough: 0.95, stain: 0.3, strength: 0.7 },
   pave: { photo: "asphalt", swap: 0.75, tint: 0, bump: 0.85, rough: 0.9, stain: 0.3, neutral: 0.7, tone: 0.8 },
   walk: { photo: "concrete", tint: 0, bump: 0.5, rough: 0.85, stain: 0.26, strength: 1, neutral: 0.35 },
   grass: { photo: "grass", swap: 0.85, tint: 0.7, bump: 1, rough: 1, stain: 0.36, neutral: 0.3, tone: 0.62 },
   solid: { photo: "concrete", tint: 0, bump: 0.25, rough: 0.6, stain: 0.12, strength: 0.4 },
+  bark: { photo: "bark", swap: 1, tint: 0.6, bump: 1.6, rough: 0.95, stain: 0.2, onModel: true },
   glass: { glass: true, rough: 0.05 },
 };
 export const finishOf = (material) =>
@@ -206,7 +208,7 @@ export function surfaceGLSL(name, { wet = false, hasMap = true } = {}) {
       : swap ? `ocBase = mix(ocBase, ocFlat*diffuse*vColor.rgb, ${f(k.swap)}*ocPhotoOn);` : ""}
       ${k.neutral ? `ocBase = mix(ocBase, vec3(dot(ocBase, vec3(.3,.55,.15)))*${name === "grass" ? "vec3(1.02,1.03,.72)" : "vec3(1.02,1.,.97)"}, ${f(k.neutral)});` : ""}
       ${k.tone ? `ocBase *= ${name === "pave" ? `mix(${f(k.tone)}, 1., smoothstep(.3, .6, ocBase.g))` : f(k.tone)};` : ""}
-      vec2 ocAt = ocPlace/${f(photo.feet)};
+      vec2 ocAt = ${k.onModel ? "vMapUv" : `ocPlace/${f(photo.feet)}`};
       vec3 ocRatio = texture2D(ocPhoto, ocAt).rgb/vec3(${photo.mean.map(f)});
       vec3 ocBump = texture2D(ocRelief, ocAt).rgb;
       float ocLight = dot(ocRatio, vec3(.3,.5,.2));
@@ -216,6 +218,8 @@ export function surfaceGLSL(name, { wet = false, hasMap = true } = {}) {
       ocRatio = mix(vec3(ocLight), ocRatio, ${f(k.tint)}*ocHue);
       ocBase *= mix(vec3(1.), clamp(ocRatio, .25, 2.4), ${strength}*ocPhotoOn);
       // Weather: broad patches, and streaks that run down walls.
+      // Walls get darker toward the ground, where less sky reaches them.
+      if (!ocLevel) ocBase *= mix(.62, 1., smoothstep(-.3, 4.5, vWorldAt.y));
       float ocPatch = texture2D(ocNoise, ocPlace*.0083).r;
       float ocStreak = texture2D(ocNoise, ocLevel ? ocPlace.yx*.031 : ocPlace*vec2(.012,.0011)).g;
       ocBase *= 1. + ${f(k.stain)}*(ocPatch*2.2 + ocStreak*1.6 - 1.9);

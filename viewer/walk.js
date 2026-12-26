@@ -1172,6 +1172,7 @@ function showFinishes() {
     $(name).disabled = state.plain;
   }
   $("realistic").disabled ||= !realism;
+  document.body.classList.toggle("realistic", realistic());
   // The Realistic look has its own film curve, so the filter must not go on top.
   canvas.classList.toggle("film", state.grade && !state.plain && !realistic());
   setWallFinish(mats, state.textures && !state.plain);
