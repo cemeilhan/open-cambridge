@@ -14,8 +14,8 @@ export function supportsRealism(renderer) {
 // text, the replacement does nothing and the page's own shadows stay.
 const shadowGLSL = T.ShaderChunk.shadowmap_pars_fragment.replace("#if defined( SHADOWMAP_TYPE_PCF )", `
   #if defined( RL_SHADOW )
-    vec2 rlTexel = shadowCoord.xy*shadowMapSize - .5, rlPart = fract(rlTexel);
-    vec2 rlOne = 1./shadowMapSize, rlAt = (floor(rlTexel) + .5)*rlOne;
+    vec2 rlGrid = shadowMapSize*.62, rlTexel = shadowCoord.xy*rlGrid - .5, rlPart = fract(rlTexel);
+    vec2 rlOne = 1./rlGrid, rlAt = (floor(rlTexel) + .5)*rlOne;
     #if RL_SHADOW == 1
       shadow = texture2DCompare(shadowMap, shadowCoord.xy, shadowCoord.z);
     #else
@@ -42,7 +42,7 @@ const hazeGLSL = `
   }
   #include <opaque_fragment>`;
 
-export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lite, refresh = () => {} }) {
+export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lite, refresh = () => {}, onFail = refresh }) {
   if (!supportsRealism(renderer)) return null;
   const sky = createSky(renderer, lite);
   const shared = { ...sky.uniforms, rlDensity: { value: 0.0019 }, rlAround: { value: sky.around }, rlNoise: { value: noiseTexture() } };
@@ -127,6 +127,14 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
     copy.opacity = material.opacity;
     return copy;
   }
+  // three.js only logs a shader that does not compile and leaves its object out. Go back to the page's own look instead.
+  const pageHandler = renderer.debug.onShaderError;
+  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+    if (!wasOn) return pageHandler?.(gl, program, vertex, fragment);
+    if (!failed) console.warn("The Realistic look is off:", gl.getShaderInfoLog(fragment) || gl.getShaderInfoLog(vertex) || gl.getProgramInfoLog(program));
+    failed = true;
+    setTimeout(onFail);
+  };
   const saved = {};
   function put() {
     Object.assign(saved, {

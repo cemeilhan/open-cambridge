@@ -13,7 +13,7 @@ export const skies = {
   blueHourEmber: { high: [0.06, 0.1, 0.23], low: [0.25, 0.23, 0.3], halo: [0.72, 0.25, 0.1], sun: [1, 0.55, 0.32], strength: 0.12, cloud: 0.4, exposure: 1.7 },
   rain: { high: [0.022, 0.036, 0.082], low: [0.085, 0.095, 0.15], halo: [0.05, 0.03, 0.03], sun: [0.6, 0.72, 1], strength: 0.14, cloud: 0.72, exposure: 1.5 },
 };
-const night = { high: [0.01, 0.018, 0.048], low: [0.05, 0.06, 0.105] };
+const night = { high: [0.022, 0.036, 0.082], low: [0.1, 0.1, 0.145] };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -31,7 +31,7 @@ export function skyFor(name, { cloudBias = 0, nightFactor = 0, live = false } = 
     halo: base.halo.map((v) => v * (1 - gray) * (1 - nightFactor)),
     strength: base.strength * (1 - 0.93 * gray) * (1 - 0.98 * nightFactor),
     cloud: Math.min(1, Math.max(0, cloudBias <= -0.5 ? 0 : 0.44 + 1.1 * cloudBias)),
-    exposure: base.exposure + (1.5 - base.exposure) * nightFactor,
+    exposure: base.exposure + (1.75 - base.exposure) * nightFactor,
   };
 }
 

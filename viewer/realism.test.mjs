@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { harmonics, skies, skyFor } from "./realism-sky.js";
 import { finishOf, finishes, noisePixels, surfaceGLSL, textures, windowMask } from "./realism-materials.js";
+import { leafSpray } from "./realism-trees.js";
 import { lightName } from "./lighting.js";
 
 test("every light setting has a Realistic sky", () => {
@@ -16,7 +17,7 @@ test("live weather darkens and grays the sky without changing the fixed settings
   assert.equal(clear.cloud, 0);
   assert.ok(gray.strength < clear.strength * 0.2);
   assert.ok(gray.high[2] - gray.high[0] < clear.high[2] - clear.high[0]);
-  assert.ok(dark.low[1] < 0.1 && dark.exposure > clear.exposure);
+  assert.ok(dark.low[1] < 0.15 && dark.exposure > clear.exposure);
   assert.equal(JSON.stringify(skies), before);
 });
 
@@ -61,4 +62,18 @@ test("the noise picture averages near the middle and meets itself at the edges",
     assert.ok(Math.abs(sum / (n * n) - 128) < 20, "channel " + c);
     if (c === 0) assert.ok(seam < 70);
   }
+});
+
+test("leaves stay inside their card, repeat exactly and leave gaps", () => {
+  for (let v = 0; v < 6; v++) {
+    const { leaves } = leafSpray(v);
+    assert.ok(leaves.length > 1500, "card " + v);
+    for (const l of leaves) assert.ok(l.x > l.length && l.x < 512 - l.length && l.y > l.length && l.y < 512 - l.length);
+    assert.deepEqual(leafSpray(v).leaves[7], leaves[7]);
+  }
+});
+
+test("the page knows the shadow text this look replaces", async () => {
+  const { ShaderChunk } = await import("three");
+  assert.ok(ShaderChunk.shadowmap_pars_fragment.includes("#if defined( SHADOWMAP_TYPE_PCF )"));
 });

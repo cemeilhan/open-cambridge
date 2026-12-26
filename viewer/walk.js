@@ -345,7 +345,8 @@ function setup() {
   sun.shadow.bias = -0.00046;
   mats = materials();
   realism = createRealism({ renderer, scene: city, sun, fill, dome: skybox, sky: lighting.windowSky,
-    lite: innerWidth < 700, refresh: () => (dirty = true) });
+    lite: innerWidth < 700, refresh: () => (dirty = true),
+    onFail: () => { dirty = true; showMode(); } });
   for (const v of Object.values(mats)) v.mat.userData.shared = true;
   function size() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -1171,7 +1172,7 @@ function showFinishes() {
     $(name).checked = state[name];
     $(name).disabled = state.plain;
   }
-  $("realistic").disabled ||= !realism;
+  $("realistic").disabled ||= !realism || realism.failed;
   document.body.classList.toggle("realistic", realistic());
   // The Realistic look has its own film curve, so the filter must not go on top.
   canvas.classList.toggle("film", state.grade && !state.plain && !realistic());
