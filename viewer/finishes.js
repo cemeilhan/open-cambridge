@@ -192,6 +192,7 @@ export function materials() {
       for (let i = 2; i < w; i += 5) fill(c, "#d9d4bb0e", i, 0, 3, h);
     }),
   );
+  for (const key in out) out[key].mat.userData.finish = key;
   return out;
 }
 export function sky(scene) {

@@ -9,7 +9,7 @@ export const skies = {
   day: { high: [0.13, 0.3, 0.68], low: [0.62, 0.74, 0.86], halo: [0.5, 0.45, 0.36], sun: [1, 0.93, 0.82], strength: 6.2, cloud: 0.46, exposure: 0.62 },
   springAfterRain: { high: [0.2, 0.36, 0.66], low: [0.72, 0.79, 0.85], halo: [0.62, 0.55, 0.42], sun: [1, 0.92, 0.79], strength: 5.2, cloud: 0.58, exposure: 0.62 },
   morning: { high: [0.13, 0.27, 0.58], low: [0.72, 0.72, 0.69], halo: [0.95, 0.66, 0.36], sun: [1, 0.84, 0.62], strength: 6.4, cloud: 0.4, exposure: 0.62 },
-  golden: { high: [0.13, 0.22, 0.44], low: [0.66, 0.53, 0.43], halo: [1.25, 0.62, 0.24], sun: [1, 0.68, 0.38], strength: 6.6, cloud: 0.42, exposure: 0.68 },
+  golden: { high: [0.16, 0.24, 0.44], low: [0.66, 0.53, 0.43], halo: [1.5, 0.74, 0.27], sun: [1, 0.68, 0.38], strength: 8, cloud: 0.42, exposure: 0.86 },
   blueHourEmber: { high: [0.06, 0.1, 0.23], low: [0.25, 0.23, 0.3], halo: [0.72, 0.25, 0.1], sun: [1, 0.55, 0.32], strength: 0.12, cloud: 0.4, exposure: 1.7 },
   rain: { high: [0.022, 0.036, 0.082], low: [0.085, 0.095, 0.15], halo: [0.05, 0.03, 0.03], sun: [0.6, 0.72, 1], strength: 0.14, cloud: 0.72, exposure: 1.5 },
 };

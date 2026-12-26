@@ -1911,6 +1911,7 @@ function controls(locate) {
   for (const name of ["textures", "grade", "realistic"]) {
     $(name).onchange = (e) => {
       state[name] = e.target.checked;
+      if (realistic()) realism.loadTextures();
       const url = new URL(location.href);
       if (state[name]) url.searchParams.delete(name);
       else url.searchParams.set(name, name === "grade" ? "off" : "0");
@@ -2164,5 +2165,6 @@ async function start() {
   clock.start();
   frame();
   $("cover").hidden = true;
+  if (realistic()) realism.loadTextures();
 }
 start().catch(error);

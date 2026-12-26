@@ -2,16 +2,11 @@
 // set and puts it on only while a frame is drawn, so Geometry view, the wet street, X-ray and the
 // original look all keep working from the same scene. Building shapes and records are not touched.
 import * as T from "three";
+import { finishOf, photoTextures, surfaceGLSL, surfaceUniforms } from "./realism-materials.js";
 import { createSky, horizonGLSL, skyFor } from "./realism-sky.js";
 
 export function supportsRealism(renderer) {
   return renderer.capabilities.isWebGL2 !== false && renderer.extensions.has("EXT_color_buffer_float");
-}
-
-// Which finish a material gets. finishes.js, pilot.js and houses.js name their own materials.
-export function finishOf(material) {
-  if (material.userData.facade) return material.userData.facade.kind + "-far";
-  return material.userData.finish ?? "plain";
 }
 
 const vertexHead = `varying vec3 vWorldAt;\n`;
@@ -35,6 +30,7 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
   if (!supportsRealism(renderer)) return null;
   const sky = createSky(renderer, lite);
   const shared = { ...sky.uniforms, ocDensity: { value: 0.003 }, ocAround: { value: sky.around } };
+  const photos = photoTextures(Math.min(lite ? 4 : 8, renderer.capabilities.getMaxAnisotropy()), refresh);
   const pairs = new WeakMap(), swapped = [];
   let stale = true, look, live = false, exposure = 1, failed = false;
   sky.probe.visible = false;
@@ -53,14 +49,19 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
     }
     copy.fog = false;
     const hook = kept ? null : source.onBeforeCompile, key = kept ? "" : source.customProgramCacheKey();
+    const finish = source.isMeshBasicMaterial ? null : finishOf(source);
+    const glsl = surfaceGLSL(finish, { wet: key.startsWith("wet-"), lite, hasMap: !!source.map });
+    const own = surfaceUniforms(finish, source, photos.set);
     copy.onBeforeCompile = (shader, r) => {
       hook?.call(source, shader, r);
-      Object.assign(shader.uniforms, shared);
+      Object.assign(shader.uniforms, shared, own);
       shader.vertexShader = vertexHead + shader.vertexShader.replace("#include <project_vertex>", vertexWorld);
-      shader.fragmentShader = `varying vec3 vWorldAt; uniform float ocDensity;\n${horizonGLSL}\n` +
-        shader.fragmentShader.replace("#include <opaque_fragment>", hazeGLSL);
+      shader.fragmentShader = `varying vec3 vWorldAt; uniform float ocDensity;\n${horizonGLSL}\n${glsl.head}\n` +
+        shader.fragmentShader
+          .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + glsl.surface)
+          .replace("#include <opaque_fragment>", glsl.shine + hazeGLSL);
     };
-    copy.customProgramCacheKey = () => "realistic|" + key;
+    copy.customProgramCacheKey = () => "realistic|" + finish + "|" + !!source.map + "|" + key;
     source.addEventListener("dispose", function drop() {
       source.removeEventListener("dispose", drop);
       pairs.delete(source);
@@ -126,6 +127,8 @@ export function createRealism({ renderer, scene, sun, fill, dome, sky: page, lit
       this.moon = weather?.moon;
       stale = true;
     },
+    // Called once the first view is on screen.
+    loadTextures: () => photos.load(new URL("walk/realism/", document.baseURI).href),
     // Runs one frame's drawing with the Realistic look on. Anything that fails returns the page to its own look.
     draw(on, paint) {
       if (!on || failed || !look) return paint();

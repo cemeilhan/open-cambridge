@@ -25,6 +25,7 @@ export function streetMaterials(source, pixels) {
           });
     mat.aoMap = field;
     mat.userData.shared = true;
+    mat.userData.finish = key;
     mats[key] = { ...original, mat };
   }
 

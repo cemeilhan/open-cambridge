@@ -64,6 +64,7 @@ function wallMaterial(key, variant, plain) {
   map.anisotropy = 4;
   const mat = new T.MeshLambertMaterial({ map, side: T.DoubleSide, vertexColors: true });
   mat.userData.shared = true;
+  mat.userData.facade = { kind: key, variant, blank: !!plain };
   cache.set(id, mat);
   return mat;
 }

@@ -63,6 +63,7 @@ function materials(){
   for(let i=8;i<h;i+=7)fill(c,'#eee7d529',0,i,w,2);
   for(let i=2;i<w;i+=5)fill(c,'#d9d4bb0e',i,0,3,h)
  }));
+ for(const key in out)out[key].mat.userData.finish=key;
  return out
 }
 const colorMap=new Map();
