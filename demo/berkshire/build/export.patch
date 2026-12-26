@@ -1,0 +1,71 @@
+diff --git a/viewer/pilot.js b/viewer/pilot.js
+index cfcd39e..17235e5 100644
+--- a/viewer/pilot.js
++++ b/viewer/pilot.js
+@@ -113,7 +113,7 @@ function numberMaterial(n){
+    fill(g,'#fbf7ea',0,0,w,h);
+    g.fillStyle='#1b2528';g.font='bold 32px Helvetica';g.textAlign='center';g.fillText(n,64,31)
+  });
+- return new T.MeshLambertMaterial({map,side:T.DoubleSide,vertexColors:true})
++ const m=new T.MeshLambertMaterial({map,side:T.DoubleSide,vertexColors:true});m.userData.key='number'+n;return m
+ }
+ 
+ export function mountPilot(scene,batches,finishGlass,anisotropy=4){
+@@ -124,6 +124,7 @@ export function mountPilot(scene,batches,finishGlass,anisotropy=4){
+  for(const {key,map} of paints){
+    const mat=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
+    mat.userData.sharedMap=true;
++   mat.userData.key=key;
+    if(key!=='glass')shadeArchitecture(mat);
+    if(map)map.anisotropy=anisotropy;
+    mats[key]=mat;
+@@ -239,18 +240,27 @@ export function buildPilot(selected){
+    face(pts.map(a=>[a.x,y,a.y]),c,k,1,1,pts.flatMap(a=>[a.x/m.w,a.y/m.h]))
+   }
+  }
++ // Demo: a window with real depth. Casing, sill and head stand off the wall; the sashes sit back inside them.
+  function fenestration(x,y,z,w,h,trim,theta=0,shutter=false,rich=false){
+-   let u=cos(theta),v=-sin(theta),f=-v,g=u;
+-   const piece=(X,Y,depth,W,H,c,k='solid')=>panel(x+u*X+f*depth,y+Y,z+v*X+g*depth,W,H,c,k,theta);
+-   piece(0,-.12,.04,w+.94,h+1.03,'#4a4337');
+-   piece(0,0,.075,w+.64,h+.7,trim);piece(0,0,.109,w+.16,h+.18,'#443d38');
+-   piece(0,0,.136,w,h,tint(white,between(.65,1.13)),'glass');piece(0,0,.17,w,.12,trim);
+-   if(rand()<.55){piece(0,.25*h,.18,.06,h*.49,trim);piece(0,.25*h,.18,w,.065,trim)}
+-   if(rich){
+-    box(x+.23*f,y-h/2-.26,z+.23*g,w+1,.18,.54,trim,'solid',theta,true);
+-    box(x+.23*f,y+h/2+.35,z+.23*g,w+.94,.2,.5,trim,'solid',theta,true)
++   const u=cos(theta),v=-sin(theta),f=-v,g=u,sash=tint(trim,.97),D=rich?.3:.24;
++   const at=(X,Y,depth)=>[x+u*X+f*depth,y+Y,z+v*X+g*depth];
++   const piece=(X,Y,depth,W,H,c,k='solid')=>panel(...at(X,Y,depth),W,H,c,k,theta);
++   // Boxes run from the wall out to a given depth.
++   const bar=(X,Y,W,H,from,to,c)=>box(...at(X,Y,(from+to)/2),W,H,to-from,c,'solid',theta,true);
++   const cw=.36;
++   for(const s of [-1,1])bar(s*(w/2+cw/2),0,cw,h,-.05,D,trim);
++   bar(0,h/2+.24,w+2*cw,.48,-.05,D+.02,trim);
++   bar(0,h/2+.53,w+2*cw+.26,.1,-.05,D+.2,trim);
++   bar(0,-h/2-.09,w+2*cw+.22,.18,-.05,D+.2,trim);
++   bar(0,-h/2-.33,w+2*cw,.3,-.05,D-.08,trim);
++   piece(0,0,.012,w,h,tint(white,between(.65,1.13)),'glass');
++   const rail=.17,split=rand()<.55;
++   for(const [a,b,out] of [[0,h/2,.13],[-h/2,.07,.075]]){
++    for(const s of [-1,1])bar(s*(w/2-rail/2),(a+b)/2,rail,b-a,0,out,sash);
++    bar(0,a+rail/2-(a?0:.05),w-2*rail,rail,0,out,sash);bar(0,b-rail/2,w-2*rail,rail,0,out,sash);
++    if(split&&a===0){bar(0,(a+b)/2,.075,b-a-2*rail,0,out-.02,sash);bar(0,(a+b)/2,w-2*rail,.075,0,out-.025,sash)}
+    }
+-   if(shutter)for(let s of [-1,1])piece(s*(w*.5+.89),0,.09,1.04,h+.34,'#334c42','boards')
++   if(shutter)for(let s of [-1,1])piece(s*(w*.5+.99),0,.09,1.04,h+.34,'#334c42','boards')
+  }
+  function gable(x,z,w,d,y,peak,wall,trim,k='boards',mat=slate,hip=0){
+   let l=x-w/2-.7,r=x+w/2+.7,b=z-d-.86,f=z+.86,p=y+peak,L=[l,y,f],R=[r,y,f],A=[x,p,f-hip],B=[x,p,b+hip],U=[l,y,b],V=[r,y,b];
+diff --git a/viewer/walk.js b/viewer/walk.js
+index 158d10b..226cc33 100644
+--- a/viewer/walk.js
++++ b/viewer/walk.js
+@@ -692,6 +692,7 @@ async function buildBlock(seq, x, y, force) {
+   trees.visible = !state.roof;
+   ids = pilot;
+   city.add(g, h, t);
++  window.__demo = { city, cam, g, h, t, lighting, T, state, x, y, terrain, mats: nextMats, points };
+   if (trains?.visible && trains.xray) xrayGround(true, g);
+   anchor = [x, y];
+   shadowAt(x, y);
