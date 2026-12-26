@@ -4383,7 +4383,8 @@ vWarm = paneLevel;`),t.fragmentShader=`varying float vWarm;
       rlBase *= mix(vec3(1.), clamp(rlRatio, .25, 2.4), ${f}*rlPhotoOn);
       // Weather: broad patches, and streaks that run down walls.
       // Walls get darker toward the ground, where less sky reaches them.
-      if (!rlLevel) rlBase *= mix(.62, 1., smoothstep(-.3, 4.5, vWorldAt.y));
+      // The low side of a curb is the exception: the road right beside it throws light back.
+      if (!rlLevel) rlBase = vWorldAt.y > .42 ? rlBase*mix(.62, 1., smoothstep(-.3, 4.5, vWorldAt.y)) : min(rlBase*1.7, vec3(.8));
       float rlPatch = texture2D(rlNoise, rlPlace*.0083).r;
       float rlStreak = texture2D(rlNoise, rlLevel ? rlPlace.yx*.031 : rlPlace*vec2(.012,.0011)).g;
       rlBase *= 1. + ${r3(n.stain)}*(rlPatch*2.2 + rlStreak*1.6 - 1.9);
